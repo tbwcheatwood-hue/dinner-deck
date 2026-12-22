@@ -10,7 +10,7 @@ class AppDatabase {
     : _factory = factory ?? databaseFactory,
       _path = path;
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -45,10 +45,12 @@ class AppDatabase {
           await _createV1(db);
           await _migrateToV2(db);
           await _migrateToV3(db);
+          await _migrateToV4(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _migrateToV2(db);
           if (oldVersion < 3) await _migrateToV3(db);
+          if (oldVersion < 4) await _migrateToV4(db);
         },
       ),
     );
@@ -351,5 +353,189 @@ class AppDatabase {
 
   Future<void> _migrateToV3(Database db) async {
     await db.execute('ALTER TABLE shopping_items ADD COLUMN checked_at TEXT');
+  }
+
+  /// Version 4 adds full-text search, catalog metadata, nutrition and cost
+  /// data, leftover chaining, week templates and store aisle ordering. Every
+  /// step is additive, so existing recipes, plans and stock are kept.
+  Future<void> _migrateToV4(Database db) async {
+    // Ingredient enrichment. Nutrition is per 100 g of the raw ingredient.
+    await db.execute('ALTER TABLE ingredients ADD COLUMN kcal_per_100g REAL');
+    await db.execute(
+      'ALTER TABLE ingredients ADD COLUMN protein_g_per_100g REAL',
+    );
+    await db.execute('ALTER TABLE ingredients ADD COLUMN carbs_g_per_100g REAL');
+    await db.execute('ALTER TABLE ingredients ADD COLUMN fat_g_per_100g REAL');
+    await db.execute('ALTER TABLE ingredients ADD COLUMN fiber_g_per_100g REAL');
+    await db.execute('ALTER TABLE ingredients ADD COLUMN est_cost_per_unit REAL');
+    await db.execute('ALTER TABLE ingredients ADD COLUMN barcode TEXT');
+    await db.execute(
+      "ALTER TABLE ingredients ADD COLUMN default_storage TEXT DEFAULT 'pantry'",
+    );
+    await db.execute(
+      'ALTER TABLE ingredients ADD COLUMN default_shelf_life_days INTEGER',
+    );
+    await db.execute(
+      'ALTER TABLE ingredients ADD COLUMN aisle_order INTEGER DEFAULT 50',
+    );
+
+    // Catalog and usage metadata for recipes.
+    await db.execute('ALTER TABLE recipes ADD COLUMN image_url TEXT');
+    await db.execute(
+      'ALTER TABLE recipes ADD COLUMN catalog_version INTEGER DEFAULT 1',
+    );
+    await db.execute('ALTER TABLE recipes ADD COLUMN rating INTEGER');
+    await db.execute(
+      'ALTER TABLE recipes ADD COLUMN cook_count INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute('ALTER TABLE recipes ADD COLUMN last_cooked_at TEXT');
+
+    // Leftover chaining. The app enforces the reference.
+    await db.execute('ALTER TABLE scheduled_meals ADD COLUMN source_meal_id TEXT');
+
+    await db.execute('''
+      CREATE TABLE week_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE store_aisles (
+        category TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE catalog_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
+    const defaultAisles = <(String, String, int)>[
+      ('produce', 'Produce', 10),
+      ('proteins', 'Meat and fish', 20),
+      ('dairy', 'Dairy and eggs', 30),
+      ('bakery', 'Bakery', 40),
+      ('frozen', 'Frozen', 50),
+      ('dry goods', 'Dry goods', 60),
+      ('pantry', 'Pantry', 70),
+      ('other', 'Other', 80),
+    ];
+    for (final (category, display, order) in defaultAisles) {
+      await db.insert('store_aisles', {
+        'category': category,
+        'display_name': display,
+        'sort_order': order,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+
+    // Query indexes for library, discovery and meal lookups.
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recipes_cuisine_difficulty_cost ON recipes(cuisine, difficulty, cost_tier)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recipes_times ON recipes(prep_minutes, cook_minutes)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recipes_user_created ON recipes(is_user_created)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recipe_components_component ON recipe_components(component_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recipe_ingredients_ingredient ON recipe_ingredients(ingredient_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_scheduled_meals_recipe ON scheduled_meals(recipe_id)',
+    );
+
+    // Full-text index. Ingredient text is rebuilt by [rebuildRecipeFts].
+    await db.execute('''
+      CREATE VIRTUAL TABLE recipes_fts USING fts5(
+        recipe_id UNINDEXED,
+        title,
+        subtitle,
+        description,
+        cuisine,
+        tags,
+        diet_tags,
+        steps,
+        ingredients_text,
+        tokenize='porter unicode61'
+      )
+    ''');
+    await db.execute('''
+      CREATE TRIGGER recipes_fts_ai AFTER INSERT ON recipes BEGIN
+        INSERT INTO recipes_fts(recipe_id, title, subtitle, description, cuisine, tags, diet_tags, steps, ingredients_text)
+        VALUES (new.id, new.title, new.subtitle, new.description, new.cuisine, new.tags, new.diet_tags, new.steps, '');
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER recipes_fts_au AFTER UPDATE ON recipes BEGIN
+        DELETE FROM recipes_fts WHERE recipe_id = old.id;
+        INSERT INTO recipes_fts(recipe_id, title, subtitle, description, cuisine, tags, diet_tags, steps, ingredients_text)
+        VALUES (new.id, new.title, new.subtitle, new.description, new.cuisine, new.tags, new.diet_tags, new.steps, '');
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER recipes_fts_ad AFTER DELETE ON recipes BEGIN
+        DELETE FROM recipes_fts WHERE recipe_id = old.id;
+      END
+    ''');
+    await rebuildRecipeFts(db);
+  }
+
+  /// Rewrite the full-text index, including ingredient names and aliases.
+  /// Safe to call at any time; it does not touch user data.
+  static Future<void> rebuildRecipeFts(DatabaseExecutor db) async {
+    await db.execute('DELETE FROM recipes_fts');
+    await db.execute('''
+      INSERT INTO recipes_fts(
+        recipe_id, title, subtitle, description, cuisine, tags, diet_tags,
+        steps, ingredients_text
+      )
+      SELECT
+        r.id,
+        r.title,
+        r.subtitle,
+        r.description,
+        r.cuisine,
+        r.tags,
+        r.diet_tags,
+        r.steps,
+        COALESCE((
+          SELECT group_concat(part, ' ') FROM (
+            SELECT i.name AS part
+            FROM recipe_ingredients ri
+            JOIN ingredients i ON i.id = ri.ingredient_id
+            WHERE ri.recipe_id = r.id
+            UNION ALL
+            SELECT a.alias AS part
+            FROM recipe_ingredients ri2
+            JOIN ingredient_aliases a ON a.ingredient_id = ri2.ingredient_id
+            WHERE ri2.recipe_id = r.id
+          )
+        ), '')
+      FROM recipes r
+    ''');
+  }
+
+  /// True when this SQLite build has FTS5. Calls that need search must check
+  /// this before they create the virtual table.
+  static Future<bool> supportsFts5(DatabaseExecutor db) async {
+    try {
+      await db.execute(
+        'CREATE VIRTUAL TABLE IF NOT EXISTS _fts_probe USING fts5(x)',
+      );
+      await db.execute('DROP TABLE IF EXISTS _fts_probe');
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

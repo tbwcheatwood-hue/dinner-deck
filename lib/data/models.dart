@@ -132,6 +132,16 @@ class Ingredient {
     this.packageUnit,
     this.unitEquivalents = const {},
     this.storageTip,
+    this.kcalPer100g,
+    this.proteinGPer100g,
+    this.carbsGPer100g,
+    this.fatGPer100g,
+    this.fiberGPer100g,
+    this.estCostPerUnit,
+    this.barcode,
+    this.defaultStorage = 'pantry',
+    this.defaultShelfLifeDays,
+    this.aisleOrder = 50,
   });
 
   final String id;
@@ -153,6 +163,22 @@ class Ingredient {
   final Map<String, double> unitEquivalents;
   final String? storageTip;
 
+  /// Nutrition per 100 g of the raw ingredient. Null means unknown.
+  final double? kcalPer100g;
+  final double? proteinGPer100g;
+  final double? carbsGPer100g;
+  final double? fatGPer100g;
+  final double? fiberGPer100g;
+
+  /// Estimated price of one [canonicalUnit] in the user's local currency.
+  final double? estCostPerUnit;
+  final String? barcode;
+  final String defaultStorage;
+  final int? defaultShelfLifeDays;
+  final int aisleOrder;
+
+  bool get hasNutrition => kcalPer100g != null;
+
   Map<String, dynamic> toMap() => {
     'id': id,
     'name': name,
@@ -165,6 +191,16 @@ class Ingredient {
     'package_unit': packageUnit?.name,
     'unit_equivalents': jsonEncode(unitEquivalents),
     'storage_tip': storageTip,
+    'kcal_per_100g': kcalPer100g,
+    'protein_g_per_100g': proteinGPer100g,
+    'carbs_g_per_100g': carbsGPer100g,
+    'fat_g_per_100g': fatGPer100g,
+    'fiber_g_per_100g': fiberGPer100g,
+    'est_cost_per_unit': estCostPerUnit,
+    'barcode': barcode,
+    'default_storage': defaultStorage,
+    'default_shelf_life_days': defaultShelfLifeDays,
+    'aisle_order': aisleOrder,
   };
 
   factory Ingredient.fromMap(Map<String, dynamic> m) => Ingredient(
@@ -181,6 +217,16 @@ class Ingredient {
         : QuantityUnitX.parse(m['package_unit'] as String?),
     unitEquivalents: _doubleMap(m['unit_equivalents']),
     storageTip: m['storage_tip'] as String?,
+    kcalPer100g: (m['kcal_per_100g'] as num?)?.toDouble(),
+    proteinGPer100g: (m['protein_g_per_100g'] as num?)?.toDouble(),
+    carbsGPer100g: (m['carbs_g_per_100g'] as num?)?.toDouble(),
+    fatGPer100g: (m['fat_g_per_100g'] as num?)?.toDouble(),
+    fiberGPer100g: (m['fiber_g_per_100g'] as num?)?.toDouble(),
+    estCostPerUnit: (m['est_cost_per_unit'] as num?)?.toDouble(),
+    barcode: m['barcode'] as String?,
+    defaultStorage: m['default_storage'] as String? ?? 'pantry',
+    defaultShelfLifeDays: (m['default_shelf_life_days'] as num?)?.toInt(),
+    aisleOrder: (m['aisle_order'] as num?)?.toInt() ?? 50,
   );
 }
 
@@ -384,6 +430,11 @@ class Recipe {
     this.isUserCreated = false,
     this.createdAt,
     this.updatedAt,
+    this.imageUrl,
+    this.catalogVersion = 1,
+    this.rating,
+    this.cookCount = 0,
+    this.lastCookedAt,
   });
 
   final String id;
@@ -410,6 +461,18 @@ class Recipe {
   final bool isUserCreated;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  /// Remote image for catalog recipes. The app shows a local placeholder
+  /// offline, so this is never required.
+  final String? imageUrl;
+
+  /// Bundled catalog revision that produced this row.
+  final int catalogVersion;
+
+  /// 1 to 5 stars, set by the cook. Null means not rated.
+  final int? rating;
+  final int cookCount;
+  final DateTime? lastCookedAt;
 
   int get totalMinutes => prepMinutes + cookMinutes;
   bool get isQuick => totalMinutes <= 30;
@@ -439,6 +502,12 @@ class Recipe {
     bool? isUserCreated,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? imageUrl,
+    int? catalogVersion,
+    int? rating,
+    bool clearRating = false,
+    int? cookCount,
+    DateTime? lastCookedAt,
   }) => Recipe(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -464,6 +533,11 @@ class Recipe {
     isUserCreated: isUserCreated ?? this.isUserCreated,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    imageUrl: imageUrl ?? this.imageUrl,
+    catalogVersion: catalogVersion ?? this.catalogVersion,
+    rating: clearRating ? null : (rating ?? this.rating),
+    cookCount: cookCount ?? this.cookCount,
+    lastCookedAt: lastCookedAt ?? this.lastCookedAt,
   );
 }
 
@@ -555,6 +629,7 @@ class ScheduledMeal {
     required this.sortOrder,
     required this.createdAt,
     this.completedAt,
+    this.sourceMealId,
   });
 
   final String id;
@@ -571,6 +646,12 @@ class ScheduledMeal {
   final DateTime createdAt;
   final DateTime? completedAt;
 
+  /// Set on a leftover night. Points at the cook night that made the food,
+  /// so shopping and prep count it once.
+  final String? sourceMealId;
+
+  bool get isLeftover => sourceMealId != null;
+
   ScheduledMeal copyWith({
     String? id,
     String? planId,
@@ -585,6 +666,8 @@ class ScheduledMeal {
     int? sortOrder,
     DateTime? createdAt,
     DateTime? completedAt,
+    String? sourceMealId,
+    bool clearSourceMeal = false,
   }) => ScheduledMeal(
     id: id ?? this.id,
     planId: planId ?? this.planId,
@@ -599,6 +682,9 @@ class ScheduledMeal {
     sortOrder: sortOrder ?? this.sortOrder,
     createdAt: createdAt ?? this.createdAt,
     completedAt: completedAt ?? this.completedAt,
+    sourceMealId: clearSourceMeal
+        ? null
+        : (sourceMealId ?? this.sourceMealId),
   );
 
   Map<String, dynamic> toMap() => {
@@ -615,6 +701,7 @@ class ScheduledMeal {
     'sort_order': sortOrder,
     'created_at': createdAt.toIso8601String(),
     'completed_at': completedAt?.toIso8601String(),
+    'source_meal_id': sourceMealId,
   };
 
   factory ScheduledMeal.fromMap(Map<String, dynamic> m) => ScheduledMeal(
@@ -642,6 +729,7 @@ class ScheduledMeal {
     completedAt: m['completed_at'] == null
         ? null
         : DateTime.parse(m['completed_at'] as String),
+    sourceMealId: m['source_meal_id'] as String?,
   );
 }
 
@@ -1250,6 +1338,10 @@ class ShoppingLine {
     this.packageSuggestion,
     this.fromInventory = 0,
     this.unsupportedConversion = false,
+    this.packagesToBuy,
+    this.packageLeftoverQty = 0,
+    this.estCost,
+    this.aisleOrder,
   });
 
   final String? ingredientId;
@@ -1264,6 +1356,54 @@ class ShoppingLine {
   final String? packageSuggestion;
   final double fromInventory;
   final bool unsupportedConversion;
+
+  /// Number of whole packages to buy. Null when the size is unknown.
+  final int? packagesToBuy;
+
+  /// Amount left over after buying whole packages, in [unit].
+  final double packageLeftoverQty;
+
+  /// Estimated cost of the packages in the user's local currency.
+  final double? estCost;
+
+  /// Position of [category] in the store, from store_aisles.
+  final int? aisleOrder;
+
+  ShoppingLine copyWith({
+    String? name,
+    double? quantity,
+    QuantityUnit? unit,
+    String? category,
+    bool? checked,
+    bool? manual,
+    String? note,
+    String? itemId,
+    String? packageSuggestion,
+    double? fromInventory,
+    bool? unsupportedConversion,
+    int? packagesToBuy,
+    double? packageLeftoverQty,
+    double? estCost,
+    int? aisleOrder,
+  }) => ShoppingLine(
+    ingredientId: ingredientId,
+    name: name ?? this.name,
+    quantity: quantity ?? this.quantity,
+    unit: unit ?? this.unit,
+    category: category ?? this.category,
+    checked: checked ?? this.checked,
+    manual: manual ?? this.manual,
+    note: note ?? this.note,
+    itemId: itemId ?? this.itemId,
+    packageSuggestion: packageSuggestion ?? this.packageSuggestion,
+    fromInventory: fromInventory ?? this.fromInventory,
+    unsupportedConversion:
+        unsupportedConversion ?? this.unsupportedConversion,
+    packagesToBuy: packagesToBuy ?? this.packagesToBuy,
+    packageLeftoverQty: packageLeftoverQty ?? this.packageLeftoverQty,
+    estCost: estCost ?? this.estCost,
+    aisleOrder: aisleOrder ?? this.aisleOrder,
+  );
 }
 
 class AiConfig {
@@ -1312,6 +1452,18 @@ class AiConfig {
   );
 }
 
+enum UnitSystem { metric, us }
+
+extension UnitSystemX on UnitSystem {
+  String get label => switch (this) {
+    UnitSystem.metric => 'Metric (g, ml, °C)',
+    UnitSystem.us => 'US customary (oz, cups, °F)',
+  };
+
+  static UnitSystem parse(String? value) =>
+      value == 'us' ? UnitSystem.us : UnitSystem.metric;
+}
+
 class AppSettings {
   const AppSettings({
     this.themeMode = 'system',
@@ -1321,6 +1473,10 @@ class AppSettings {
     this.reduceMotion = false,
     this.ai = const AiConfig(),
     this.onboarded = false,
+    this.unitSystem = 'metric',
+    this.excludedAllergens = const {},
+    this.excludedDiets = const {},
+    this.aiAutoSuggestEnabled = false,
   });
 
   final String themeMode;
@@ -1331,6 +1487,19 @@ class AppSettings {
   final AiConfig ai;
   final bool onboarded;
 
+  /// 'metric' or 'us'. Use [units] for the enum.
+  final String unitSystem;
+
+  /// Allergens that hide a recipe everywhere: discover, library and AI.
+  final Set<String> excludedAllergens;
+
+  /// Diets to hide, for example 'vegan' when the cook wants meat.
+  final Set<String> excludedDiets;
+
+  final bool aiAutoSuggestEnabled;
+
+  UnitSystem get units => UnitSystemX.parse(unitSystem);
+
   AppSettings copyWith({
     String? themeMode,
     bool? inventoryEnabled,
@@ -1339,6 +1508,10 @@ class AppSettings {
     bool? reduceMotion,
     AiConfig? ai,
     bool? onboarded,
+    String? unitSystem,
+    Set<String>? excludedAllergens,
+    Set<String>? excludedDiets,
+    bool? aiAutoSuggestEnabled,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     inventoryEnabled: inventoryEnabled ?? this.inventoryEnabled,
@@ -1347,6 +1520,10 @@ class AppSettings {
     reduceMotion: reduceMotion ?? this.reduceMotion,
     ai: ai ?? this.ai,
     onboarded: onboarded ?? this.onboarded,
+    unitSystem: unitSystem ?? this.unitSystem,
+    excludedAllergens: excludedAllergens ?? this.excludedAllergens,
+    excludedDiets: excludedDiets ?? this.excludedDiets,
+    aiAutoSuggestEnabled: aiAutoSuggestEnabled ?? this.aiAutoSuggestEnabled,
   );
 }
 
@@ -1409,3 +1586,421 @@ Map<String, double> _doubleMap(dynamic value) {
 
 List<String> stringListFromDb(dynamic value) => _stringList(value);
 Map<String, double> doubleMapFromDb(dynamic value) => _doubleMap(value);
+
+// ---------------------------------------------------------------------------
+// Shared contracts for the catalog, search and AI work. These types are the
+// single source of truth for screens, repository and engine code.
+// ---------------------------------------------------------------------------
+
+/// Sort order for library and discover results.
+enum RecipeSort { relevance, stockMatch, quickest, rating, cheapest }
+
+enum BackupImportMode { replace, merge }
+
+/// Lightweight recipe projection for lists, cards and the discover deck.
+/// Full steps and ingredient rows stay in SQLite until a detail screen asks.
+class RecipeSummary {
+  const RecipeSummary({
+    required this.id,
+    required this.title,
+    this.subtitle = '',
+    this.cuisine = '',
+    this.imageAsset = '',
+    this.imageUrl,
+    this.prepMinutes = 0,
+    this.cookMinutes = 0,
+    this.baseServings = 2,
+    this.difficulty = 'easy',
+    this.costTier = 'moderate',
+    this.mealTypes = const [],
+    this.tags = const [],
+    this.dietTags = const [],
+    this.allergenTags = const [],
+    this.equipment = const [],
+    this.componentIds = const [],
+    this.rating,
+    this.cookCount = 0,
+    this.lastCookedAt,
+    this.isUserCreated = false,
+    this.isFavorite = false,
+    this.stockMatchPct = 0,
+    this.kcalPerServing,
+    this.estCostPerServing,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String cuisine;
+  final String imageAsset;
+  final String? imageUrl;
+  final int prepMinutes;
+  final int cookMinutes;
+  final int baseServings;
+  final String difficulty;
+  final String costTier;
+  final List<String> mealTypes;
+  final List<String> tags;
+  final List<String> dietTags;
+  final List<String> allergenTags;
+  final List<String> equipment;
+  final List<String> componentIds;
+  final int? rating;
+  final int cookCount;
+  final DateTime? lastCookedAt;
+  final bool isUserCreated;
+  final bool isFavorite;
+
+  /// 0 to 100. Share of the recipe's ingredients already in stock.
+  final int stockMatchPct;
+  final double? kcalPerServing;
+  final double? estCostPerServing;
+
+  int get totalMinutes => prepMinutes + cookMinutes;
+
+  factory RecipeSummary.fromRow(
+    Map<String, Object?> row, {
+    List<String> componentIds = const [],
+    bool isFavorite = false,
+    int stockMatchPct = 0,
+  }) => RecipeSummary(
+    id: row['id'] as String,
+    title: row['title'] as String? ?? '',
+    subtitle: row['subtitle'] as String? ?? '',
+    cuisine: row['cuisine'] as String? ?? '',
+    imageAsset: row['image_asset'] as String? ?? '',
+    imageUrl: row['image_url'] as String?,
+    prepMinutes: (row['prep_minutes'] as num?)?.toInt() ?? 0,
+    cookMinutes: (row['cook_minutes'] as num?)?.toInt() ?? 0,
+    baseServings: (row['base_servings'] as num?)?.toInt() ?? 2,
+    difficulty: row['difficulty'] as String? ?? 'easy',
+    costTier: row['cost_tier'] as String? ?? 'moderate',
+    mealTypes: stringListFromDb(row['meal_types']),
+    tags: stringListFromDb(row['tags']),
+    dietTags: stringListFromDb(row['diet_tags']),
+    allergenTags: stringListFromDb(row['allergen_tags']),
+    equipment: stringListFromDb(row['equipment']),
+    componentIds: componentIds,
+    rating: (row['rating'] as num?)?.toInt(),
+    cookCount: (row['cook_count'] as num?)?.toInt() ?? 0,
+    lastCookedAt: row['last_cooked_at'] == null
+        ? null
+        : DateTime.tryParse(row['last_cooked_at'] as String),
+    isUserCreated: (row['is_user_created'] as num?)?.toInt() == 1,
+    isFavorite: isFavorite,
+    stockMatchPct: stockMatchPct,
+  );
+}
+
+/// Nutrition and cost for one serving or a whole recipe.
+class NutritionEstimate {
+  const NutritionEstimate({
+    this.kcal = 0,
+    this.proteinG = 0,
+    this.carbsG = 0,
+    this.fatG = 0,
+    this.fiberG = 0,
+    this.cost = 0,
+    this.servings = 1,
+    this.ingredientCount = 0,
+    this.matchedIngredientCount = 0,
+  });
+
+  final double kcal;
+  final double proteinG;
+  final double carbsG;
+  final double fatG;
+  final double fiberG;
+
+  /// Estimated total cost for [servings] servings.
+  final double cost;
+  final int servings;
+  final int ingredientCount;
+  final int matchedIngredientCount;
+
+  /// True when at least one ingredient had no nutrition data, so the figure
+  /// is a lower bound rather than a complete estimate.
+  bool get isPartial => matchedIngredientCount < ingredientCount;
+
+  double get kcalPerServing => servings <= 0 ? kcal : kcal / servings;
+  double get proteinPerServing => servings <= 0 ? proteinG : proteinG / servings;
+  double get carbsPerServing => servings <= 0 ? carbsG : carbsG / servings;
+  double get fatPerServing => servings <= 0 ? fatG : fatG / servings;
+  double get fiberPerServing => servings <= 0 ? fiberG : fiberG / servings;
+  double get costPerServing => servings <= 0 ? cost : cost / servings;
+
+  NutritionEstimate scaledTo(int newServings) => NutritionEstimate(
+    kcal: kcal,
+    proteinG: proteinG,
+    carbsG: carbsG,
+    fatG: fatG,
+    fiberG: fiberG,
+    cost: cost,
+    servings: newServings,
+    ingredientCount: ingredientCount,
+    matchedIngredientCount: matchedIngredientCount,
+  );
+
+  NutritionEstimate operator +(NutritionEstimate other) => NutritionEstimate(
+    kcal: kcal + other.kcal,
+    proteinG: proteinG + other.proteinG,
+    carbsG: carbsG + other.carbsG,
+    fatG: fatG + other.fatG,
+    fiberG: fiberG + other.fiberG,
+    cost: cost + other.cost,
+    servings: servings + other.servings,
+    ingredientCount: ingredientCount + other.ingredientCount,
+    matchedIngredientCount:
+        matchedIngredientCount + other.matchedIngredientCount,
+  );
+
+  static const empty = NutritionEstimate();
+}
+
+/// One shopping category and where it sits in the user's store.
+class StoreAisle {
+  const StoreAisle({
+    required this.category,
+    required this.displayName,
+    required this.sortOrder,
+  });
+
+  final String category;
+  final String displayName;
+  final int sortOrder;
+
+  Map<String, Object?> toMap() => {
+    'category': category,
+    'display_name': displayName,
+    'sort_order': sortOrder,
+  };
+
+  factory StoreAisle.fromMap(Map<String, Object?> m) => StoreAisle(
+    category: m['category'] as String,
+    displayName: m['display_name'] as String? ?? m['category'] as String,
+    sortOrder: (m['sort_order'] as num?)?.toInt() ?? 50,
+  );
+}
+
+/// A saved week that can be applied to another week.
+class WeekTemplate {
+  const WeekTemplate({
+    required this.id,
+    required this.name,
+    this.description = '',
+    required this.payload,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+
+  /// Barrel JSON: list of days, each with meals and servings.
+  final Map<String, dynamic> payload;
+  final DateTime createdAt;
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'payload': jsonEncode(payload),
+    'created_at': createdAt.toIso8601String(),
+  };
+
+  factory WeekTemplate.fromMap(Map<String, Object?> m) => WeekTemplate(
+    id: m['id'] as String,
+    name: m['name'] as String? ?? '',
+    description: m['description'] as String? ?? '',
+    payload: _jsonMap(m['payload']),
+    createdAt: DateTime.tryParse(m['created_at'] as String? ?? '') ??
+        DateTime.now(),
+  );
+}
+
+/// A full search request. Empty sets mean "no filter".
+class RecipeSearchQuery {
+  const RecipeSearchQuery({
+    this.text = '',
+    this.cuisines = const {},
+    this.dietTags = const {},
+    this.excludedAllergens = const {},
+    this.excludedDiets = const {},
+    this.difficulties = const {},
+    this.costTiers = const {},
+    this.equipment = const {},
+    this.mealType,
+    this.maxTotalMinutes,
+    this.favoritesOnly = false,
+    this.userCreatedOnly = false,
+    this.requireComponent = false,
+    this.minStockMatchPct = 0,
+    this.sortBy = RecipeSort.relevance,
+  });
+
+  final String text;
+  final Set<String> cuisines;
+  final Set<String> dietTags;
+  final Set<String> excludedAllergens;
+  final Set<String> excludedDiets;
+  final Set<String> difficulties;
+  final Set<String> costTiers;
+  final Set<String> equipment;
+  final MealSlot? mealType;
+  final int? maxTotalMinutes;
+  final bool favoritesOnly;
+  final bool userCreatedOnly;
+  final bool requireComponent;
+
+  /// 0 to 100. Recipes below this stock match are left out.
+  final int minStockMatchPct;
+  final RecipeSort sortBy;
+
+  bool get isEmpty =>
+      text.trim().isEmpty &&
+      cuisines.isEmpty &&
+      dietTags.isEmpty &&
+      excludedAllergens.isEmpty &&
+      excludedDiets.isEmpty &&
+      difficulties.isEmpty &&
+      costTiers.isEmpty &&
+      equipment.isEmpty &&
+      mealType == null &&
+      maxTotalMinutes == null &&
+      !favoritesOnly &&
+      !userCreatedOnly &&
+      !requireComponent &&
+      minStockMatchPct == 0;
+
+  RecipeSearchQuery copyWith({
+    String? text,
+    Set<String>? cuisines,
+    Set<String>? dietTags,
+    Set<String>? excludedAllergens,
+    Set<String>? excludedDiets,
+    Set<String>? difficulties,
+    Set<String>? costTiers,
+    Set<String>? equipment,
+    MealSlot? mealType,
+    bool clearMealType = false,
+    int? maxTotalMinutes,
+    bool clearMaxTime = false,
+    bool? favoritesOnly,
+    bool? userCreatedOnly,
+    bool? requireComponent,
+    int? minStockMatchPct,
+    RecipeSort? sortBy,
+  }) => RecipeSearchQuery(
+    text: text ?? this.text,
+    cuisines: cuisines ?? this.cuisines,
+    dietTags: dietTags ?? this.dietTags,
+    excludedAllergens: excludedAllergens ?? this.excludedAllergens,
+    excludedDiets: excludedDiets ?? this.excludedDiets,
+    difficulties: difficulties ?? this.difficulties,
+    costTiers: costTiers ?? this.costTiers,
+    equipment: equipment ?? this.equipment,
+    mealType: clearMealType ? null : (mealType ?? this.mealType),
+    maxTotalMinutes: clearMaxTime ? null : (maxTotalMinutes ?? this.maxTotalMinutes),
+    favoritesOnly: favoritesOnly ?? this.favoritesOnly,
+    userCreatedOnly: userCreatedOnly ?? this.userCreatedOnly,
+    requireComponent: requireComponent ?? this.requireComponent,
+    minStockMatchPct: minStockMatchPct ?? this.minStockMatchPct,
+    sortBy: sortBy ?? this.sortBy,
+  );
+}
+
+/// One page of search results plus the total hit count.
+class RecipeSearchPage {
+  const RecipeSearchPage({
+    required this.items,
+    required this.total,
+    required this.offset,
+    required this.limit,
+  });
+
+  final List<RecipeSummary> items;
+  final int total;
+  final int offset;
+  final int limit;
+
+  bool get hasMore => offset + items.length < total;
+
+  static const empty = RecipeSearchPage(
+    items: [],
+    total: 0,
+    offset: 0,
+    limit: 30,
+  );
+}
+
+Map<String, dynamic> _jsonMap(dynamic value) {
+  if (value == null) return const {};
+  if (value is Map) {
+    return value.map((k, v) => MapEntry(k.toString(), v));
+  }
+  if (value is String) {
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is Map) {
+        return decoded.map((k, v) => MapEntry(k.toString(), v));
+      }
+    } catch (_) {}
+  }
+  return const {};
+}
+
+// ---------------------------------------------------------------------------
+// Method contracts. Implementations live in the repository, engine and AI
+// service; these signatures are fixed for all screens and tests.
+//
+// PlanRepository (lib/data/repository.dart)
+//   Future<List<RecipeSummary>> summariesForIds(List<String> ids);
+//   Future<Recipe?> loadRecipe(String id);
+//   Future<int> countRecipes();
+//   Future<List<WeekTemplate>> loadWeekTemplates();
+//   Future<void> saveWeekTemplate(WeekTemplate template);
+//   Future<void> deleteWeekTemplate(String id);
+//   Future<Map<String, StoreAisle>> loadStoreAisles();
+//   Future<void> saveStoreAisles(List<StoreAisle> aisles);
+//   Future<void> rateRecipe(String recipeId, int? rating);
+//   Future<void> logCook(String recipeId);
+//   Future<Ingredient?> ingredientByBarcode(String barcode);
+//   Future<void> bindBarcode(String ingredientId, String barcode);
+//   Future<void> checkoutShoppingItemsToInventory(List<ShoppingItem> items);
+//   Future<void> deductMealIngredientsFromInventory(String mealId);
+//   Future<void> importBackupData(
+//     Map<String, dynamic> tables, {BackupImportMode mode});
+//
+// SearchRepository (lib/data/search_repository.dart)
+//   Future<RecipeSearchPage> searchRecipes(
+//     RecipeSearchQuery query, {int limit = 30, int offset = 0});
+//   Future<List<String>> suggestIngredientIds(String text, {int limit = 8});
+//   Future<void> rebuildIndex();
+//
+// PlannerEngine (lib/core/engine.dart)
+//   static NutritionEstimate estimateRecipeNutrition(
+//     Recipe recipe, Map<String, Ingredient> ingredientById);
+//   static double? estimateRecipeCost(
+//     Recipe recipe, Map<String, Ingredient> ingredientById);
+//   static NutritionEstimate estimatePlanNutrition(
+//     List<ScheduledMeal> meals, Map<String, Recipe> recipeById,
+//     Map<String, Ingredient> ingredientById);
+//   static List<ShoppingLine> buildShoppingLines({... leftOverAware});
+//   static List<RankedRecipe> rankRecipes({..., ratings, cookCounts,
+//     lastCookedAt, now});
+//
+// AiService (lib/core/ai_service.dart)
+//   Future<RecipeDraft> parseRecipeFromText(
+//     AiConfig config, String rawText, List<Ingredient> canonical);
+//   Future<RecipeDraft> fetchAndParseRecipeFromUrl(
+//     AiConfig config, String url, List<Ingredient> canonical);
+//   Future<List<Substitution>> suggestSubstitutions(
+//     AiConfig config, Recipe recipe, RecipeIngredient missing,
+//     List<InventoryLot> stock);
+//   Future<List<FridgeRescueSuggestion>> suggestFridgeRescueMeals(
+//     AiConfig config, List<InventoryLot> expiringLots,
+//     List<RecipeSummary> topMatches);
+//   Future<List<String>> generateWeekPlan(
+//     AiConfig config, String request, List<RecipeSummary> candidates,
+//     AppSettings settings);
+// ---------------------------------------------------------------------------
