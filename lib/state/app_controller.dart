@@ -447,8 +447,9 @@ class AppController extends ChangeNotifier {
     // future, uncompleted recipe dinners.
     final today = dateOnly(now);
     for (final meal in meals.toList()) {
-      if (meal.slot != MealSlot.dinner || meal.kind != MealKind.recipe)
+      if (meal.slot != MealSlot.dinner || meal.kind != MealKind.recipe) {
         continue;
+      }
       if (meal.status == MealStatus.completed) continue;
       if (meal.date.isBefore(today)) continue;
       await _repository.deleteMeal(meal.id);

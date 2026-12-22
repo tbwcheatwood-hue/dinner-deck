@@ -408,8 +408,9 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
       await File(picked.path).copy(file.path);
       setState(() => _imagePath = file.path);
     } catch (error) {
-      if (context.mounted)
+      if (context.mounted) {
         showToast(context, 'Could not read that photo: $error');
+      }
     }
   }
 
@@ -449,8 +450,9 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
             onPressed: () {
               try {
                 final data = jsonDecode(field.text);
-                if (data is! Map)
+                if (data is! Map) {
                   throw const FormatException('Expected an object.');
+                }
                 _applyJson(Map<String, dynamic>.from(data));
                 Navigator.pop(ctx);
               } catch (error) {

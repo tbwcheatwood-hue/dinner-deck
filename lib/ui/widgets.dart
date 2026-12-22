@@ -181,7 +181,7 @@ class RecipeImage extends StatelessWidget {
         fit: fit,
         cacheWidth: target,
         filterQuality: FilterQuality.medium,
-        errorBuilder: (context, _, __) => _fallback(context),
+        errorBuilder: (context, _, _) => _fallback(context),
       );
     } else if (File(path).existsSync()) {
       image = Image.file(
@@ -189,7 +189,7 @@ class RecipeImage extends StatelessWidget {
         fit: fit,
         cacheWidth: target,
         filterQuality: FilterQuality.medium,
-        errorBuilder: (context, _, __) => _fallback(context),
+        errorBuilder: (context, _, _) => _fallback(context),
       );
     } else {
       image = _fallback(context);
@@ -336,7 +336,7 @@ class SectionHeading extends StatelessWidget {
               ],
             ),
           ),
-          if (action != null) action!,
+          ?action,
         ],
       ),
     );
@@ -816,7 +816,7 @@ class SheetTitle extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     );
   }

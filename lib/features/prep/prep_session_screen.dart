@@ -70,7 +70,7 @@ class _SessionBody extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${done} of ${session.tasks.length} tasks done',
+                    '$done of ${session.tasks.length} tasks done',
                     style: const TextStyle(
                       color: PrepPalette.ink,
                       fontWeight: FontWeight.w800,
@@ -346,9 +346,7 @@ class _TaskCardState extends State<_TaskCard> {
         widget.task;
     final component = controller.componentById[task.componentId];
     final done = task.status == 'done';
-    final remaining = task.timerEnd == null
-        ? null
-        : task.timerEnd!.difference(DateTime.now());
+    final remaining = task.timerEnd?.difference(DateTime.now());
     final running = remaining != null && remaining.inSeconds > 0;
 
     return Container(

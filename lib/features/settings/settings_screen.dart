@@ -387,8 +387,9 @@ class _AiCardState extends State<_AiCard> {
                   await controller.updateSettings(
                     widget.settings.copyWith(ai: _config),
                   );
-                  if (context.mounted)
+                  if (context.mounted) {
                     showToast(context, 'Assistant settings saved.');
+                  }
                 },
                 child: const Text('Save'),
               ),

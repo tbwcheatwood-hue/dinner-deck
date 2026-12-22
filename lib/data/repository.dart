@@ -692,8 +692,9 @@ class PlanRepository {
       // allocation. It is never marked cooked by this transaction.
       final allAllocations = await txn.query('allocations');
       for (final meal in meals) {
-        if (meal.recipeId == null || meal.status != MealStatus.planned)
+        if (meal.recipeId == null || meal.status != MealStatus.planned) {
           continue;
+        }
         final uses = componentRows
             .where((r) => r['recipe_id'] == meal.recipeId)
             .toList();

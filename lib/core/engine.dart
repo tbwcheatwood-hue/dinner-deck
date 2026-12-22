@@ -146,8 +146,9 @@ class PlannerEngine {
       }
       if (filters.cost != null) {
         if (filters.cost == 'budget' && recipe.costTier != 'budget') continue;
-        if (filters.cost == 'moderate' && recipe.costTier == 'splurge')
+        if (filters.cost == 'moderate' && recipe.costTier == 'splurge') {
           continue;
+        }
       }
       if (!filters.dietTags.every(recipe.dietTags.contains)) continue;
       if (filters.excludedAllergens.any(recipe.allergenTags.contains)) continue;
