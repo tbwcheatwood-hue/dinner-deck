@@ -1,0 +1,29 @@
+[
+ {
+  "id": "src-dinner-deck",
+  "title": "Dinner Deck original recipe",
+  "author": "Dinner Deck",
+  "license": "Original content",
+  "license_url": "",
+  "url": "",
+  "notes": "Written for this app. No third-party recipe text is reproduced."
+ },
+ {
+  "id": "src-usda-leftovers",
+  "title": "Leftovers and food safety",
+  "author": "USDA Food Safety and Inspection Service",
+  "license": "U.S. Government work",
+  "license_url": "https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety",
+  "url": "https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety",
+  "notes": "Storage window estimates only. The app does not certify food as safe."
+ },
+ {
+  "id": "src-usda-storage",
+  "title": "Refrigeration and food safety",
+  "author": "USDA Food Safety and Inspection Service",
+  "license": "U.S. Government work",
+  "license_url": "https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/refrigeration",
+  "url": "https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/refrigeration",
+  "notes": "General guidance. Follow local food-safety advice."
+ }
+]

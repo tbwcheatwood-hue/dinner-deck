@@ -1,68 +1,101 @@
 import 'dart:math' as math;
 
 import '../data/models.dart';
+import 'units.dart';
 
 class DiscoveryFilters {
   const DiscoveryFilters({
     this.mealType = MealSlot.dinner,
     this.maxMinutes = 180,
+    this.maxTotalMinutes,
     this.minServings = 1,
     this.cuisine,
     this.cost,
+    this.costTiers = const {},
     this.dietTags = const {},
     this.excludedAllergens = const {},
+    this.excludedDiets = const {},
     this.equipment = const {},
     this.availableIngredientIds = const {},
+    this.matchStockMinPct = 0,
+    this.sortBy = RecipeSort.relevance,
     this.favoritesOnly = false,
   });
 
   final MealSlot mealType;
   final int maxMinutes;
+
+  /// Hard cap on prep plus cook minutes. Null means use [maxMinutes].
+  final int? maxTotalMinutes;
   final int minServings;
   final String? cuisine;
   final String? cost;
+  final Set<String> costTiers;
   final Set<String> dietTags;
   final Set<String> excludedAllergens;
+  final Set<String> excludedDiets;
   final Set<String> equipment;
   final Set<String> availableIngredientIds;
+
+  /// 0 to 100. Hide recipes below this share of ingredients already in stock.
+  final int matchStockMinPct;
+  final RecipeSort sortBy;
   final bool favoritesOnly;
 
   bool get isDefault =>
       mealType == MealSlot.dinner &&
       maxMinutes == 180 &&
+      maxTotalMinutes == null &&
       minServings == 1 &&
       cuisine == null &&
       cost == null &&
+      costTiers.isEmpty &&
       dietTags.isEmpty &&
       excludedAllergens.isEmpty &&
+      excludedDiets.isEmpty &&
       equipment.isEmpty &&
       availableIngredientIds.isEmpty &&
+      matchStockMinPct == 0 &&
+      sortBy == RecipeSort.relevance &&
       !favoritesOnly;
 
   DiscoveryFilters copyWith({
     MealSlot? mealType,
     int? maxMinutes,
+    int? maxTotalMinutes,
+    bool clearMaxTotalMinutes = false,
     int? minServings,
     String? cuisine,
     bool clearCuisine = false,
     String? cost,
     bool clearCost = false,
+    Set<String>? costTiers,
     Set<String>? dietTags,
     Set<String>? excludedAllergens,
+    Set<String>? excludedDiets,
     Set<String>? equipment,
     Set<String>? availableIngredientIds,
+    int? matchStockMinPct,
+    RecipeSort? sortBy,
     bool? favoritesOnly,
   }) => DiscoveryFilters(
     mealType: mealType ?? this.mealType,
     maxMinutes: maxMinutes ?? this.maxMinutes,
+    maxTotalMinutes: clearMaxTotalMinutes
+        ? null
+        : (maxTotalMinutes ?? this.maxTotalMinutes),
     minServings: minServings ?? this.minServings,
     cuisine: clearCuisine ? null : (cuisine ?? this.cuisine),
     cost: clearCost ? null : (cost ?? this.cost),
+    costTiers: costTiers ?? this.costTiers,
     dietTags: dietTags ?? this.dietTags,
     excludedAllergens: excludedAllergens ?? this.excludedAllergens,
+    excludedDiets: excludedDiets ?? this.excludedDiets,
     equipment: equipment ?? this.equipment,
     availableIngredientIds:
         availableIngredientIds ?? this.availableIngredientIds,
+    matchStockMinPct: matchStockMinPct ?? this.matchStockMinPct,
+    sortBy: sortBy ?? this.sortBy,
     favoritesOnly: favoritesOnly ?? this.favoritesOnly,
   );
 }
@@ -72,11 +105,19 @@ class RankedRecipe {
     required this.recipe,
     required this.score,
     required this.reason,
+    this.tags = const [],
+    this.stockMatchPct = 0,
   });
 
   final Recipe recipe;
   final int score;
   final String reason;
+
+  /// Short truthful labels such as "Shares roast chicken". Safe to show.
+  final List<String> tags;
+
+  /// 0 to 100. Share of ingredients already in stock.
+  final int stockMatchPct;
 }
 
 class PlannerEngine {
@@ -111,13 +152,20 @@ class PlannerEngine {
     required Set<String> skippedRecipeIds,
     required DiscoveryFilters filters,
     Set<String> inventoryIngredientIds = const {},
+    Set<String> expiringIngredientIds = const {},
+    Map<String, int> ratings = const {},
+    Map<String, int> cookCounts = const {},
+    Map<String, DateTime?> lastCookedAt = const {},
+    DateTime? now,
     String searchQuery = '',
   }) {
+    final today = now ?? DateTime.now();
     final selectedRecipes = meals
         .where((m) => m.recipeId != null && recipeById.containsKey(m.recipeId))
         .map((m) => (meal: m, recipe: recipeById[m.recipeId]!))
         .toList();
     final selectedRecipeIds = selectedRecipes.map((e) => e.recipe.id).toSet();
+
     final sharedIngredientCounts = <String, int>{};
     final sharedComponentMeals =
         <String, List<({ScheduledMeal meal, Recipe recipe})>>{};
@@ -138,6 +186,10 @@ class PlannerEngine {
       if (selectedRecipeIds.contains(recipe.id)) continue;
       if (!recipe.mealTypes.contains(filters.mealType.name)) continue;
       if (recipe.totalMinutes > filters.maxMinutes) continue;
+      if (filters.maxTotalMinutes != null &&
+          recipe.totalMinutes > filters.maxTotalMinutes!) {
+        continue;
+      }
       if (recipe.baseServings < filters.minServings) continue;
       if (filters.cuisine != null &&
           filters.cuisine!.isNotEmpty &&
@@ -150,7 +202,12 @@ class PlannerEngine {
           continue;
         }
       }
+      if (filters.costTiers.isNotEmpty &&
+          !filters.costTiers.contains(recipe.costTier)) {
+        continue;
+      }
       if (!filters.dietTags.every(recipe.dietTags.contains)) continue;
+      if (filters.excludedDiets.any(recipe.dietTags.contains)) continue;
       if (filters.excludedAllergens.any(recipe.allergenTags.contains)) continue;
       if (filters.favoritesOnly && !favorites.contains(recipe.id)) continue;
       if (filters.equipment.isNotEmpty &&
@@ -162,6 +219,10 @@ class PlannerEngine {
           (i) => filters.availableIngredientIds.contains(i.ingredientId),
         );
         if (!usesAvailable) continue;
+      }
+      final stockPct = _stockMatchPct(recipe, inventoryIngredientIds);
+      if (filters.matchStockMinPct > 0 && stockPct < filters.matchStockMinPct) {
+        continue;
       }
       if (query.isNotEmpty) {
         final haystack = [
@@ -178,16 +239,18 @@ class PlannerEngine {
 
       var score = 0;
       final reasons = <String>[];
+      final tags = <String>[];
       ({ScheduledMeal meal, Recipe recipe})? componentMatch;
       for (final comp in recipe.components) {
         final prior = sharedComponentMeals[comp.componentId];
         if (prior == null || prior.isEmpty) continue;
         componentMatch ??= prior.first;
         score += 45;
+        final def = comp.componentId
+            .replaceFirst('component-', '')
+            .replaceAll('-', ' ');
+        tags.add('Shares $def');
         if (reasons.isEmpty) {
-          final def = comp.componentId
-              .replaceFirst('component-', '')
-              .replaceAll('-', ' ');
           reasons.add(
             'Uses the same $def as ${weekdayName(prior.first.meal.date)}’s ${prior.first.meal.slot.label.toLowerCase()}',
           );
@@ -206,6 +269,37 @@ class PlannerEngine {
             'Shares $sharedIngredients ${sharedIngredients == 1 ? 'ingredient' : 'ingredients'} with your week',
           );
         }
+      }
+      final expiring = recipe.ingredients
+          .where((i) => expiringIngredientIds.contains(i.ingredientId))
+          .length;
+      if (expiring > 0) {
+        score += 30 + expiring * 5;
+        tags.add('Uses $expiring expiring ${expiring == 1 ? 'item' : 'items'}');
+        reasons.add(
+          'Uses $expiring ${expiring == 1 ? 'ingredient' : 'ingredients'} that expire soon',
+        );
+      }
+      final rating = ratings[recipe.id] ?? recipe.rating;
+      if (rating != null && rating > 0) {
+        score += rating * 4;
+        if (rating >= 4) tags.add('Rated $rating');
+      }
+      final cooks = cookCounts[recipe.id] ?? recipe.cookCount;
+      if (cooks > 0) score += math.min(cooks, 5) * 2;
+      final lastCooked = lastCookedAt[recipe.id] ?? recipe.lastCookedAt;
+      if (lastCooked != null) {
+        final days = dateOnly(today).difference(dateOnly(lastCooked)).inDays;
+        if (days >= 0 && days < 14) {
+          // A strong cooldown keeps a recent favourite out of the deck for
+          // two weeks without hiding it.
+          score -= 140;
+          tags.add('Cooked in the last two weeks');
+        }
+      }
+      if (stockPct >= 60) {
+        score += stockPct ~/ 5;
+        tags.add('$stockPct% in stock');
       }
       final newIngredients = recipe.ingredients
           .where(
@@ -228,7 +322,7 @@ class PlannerEngine {
       if (recipe.totalMinutes <= 30) score += 6;
       if (recipe.tags.contains('batch-friendly')) score += 4;
       if (favorites.contains(recipe.id)) score += 3;
-      if (componentMatch == null && sharedIngredients == 0) {
+      if (reasons.isEmpty) {
         reasons.add(
           recipe.isQuick
               ? 'Quick enough for a weeknight'
@@ -236,16 +330,62 @@ class PlannerEngine {
         );
       }
       ranked.add(
-        RankedRecipe(recipe: recipe, score: score, reason: reasons.first),
+        RankedRecipe(
+          recipe: recipe,
+          score: score,
+          reason: reasons.first,
+          tags: tags,
+          stockMatchPct: stockPct,
+        ),
       );
     }
-    ranked.sort((a, b) {
-      final byScore = b.score.compareTo(a.score);
-      if (byScore != 0) return byScore;
-      return a.recipe.title.compareTo(b.recipe.title);
-    });
+    ranked.sort((a, b) => _compareRanked(a, b, filters.sortBy));
     return ranked;
   }
+
+  static int _compareRanked(RankedRecipe a, RankedRecipe b, RecipeSort sortBy) {
+    int byScore() => b.score.compareTo(a.score);
+    final bySort = switch (sortBy) {
+      RecipeSort.relevance => byScore(),
+      RecipeSort.quickest => a.recipe.totalMinutes.compareTo(
+        b.recipe.totalMinutes,
+      ),
+      RecipeSort.rating => (b.recipe.rating ?? 0).compareTo(
+        a.recipe.rating ?? 0,
+      ),
+      RecipeSort.cheapest => _costRank(
+        a.recipe.costTier,
+      ).compareTo(_costRank(b.recipe.costTier)),
+      RecipeSort.stockMatch => b.stockMatchPct.compareTo(a.stockMatchPct),
+    };
+    if (bySort != 0) return bySort;
+    final second = byScore();
+    if (second != 0) return second;
+    return a.recipe.title.compareTo(b.recipe.title);
+  }
+
+  static int _costRank(String costTier) => switch (costTier) {
+    'budget' => 0,
+    'moderate' => 1,
+    'splurge' => 2,
+    _ => 3,
+  };
+
+  /// Share of a recipe's ingredients already in stock, 0 to 100.
+  /// Pantry staples never count as missing.
+  static int _stockMatchPct(Recipe recipe, Set<String> inventoryIngredientIds) {
+    final relevant = recipe.ingredients
+        .where((i) => !i.optional && !_pantryStaples.contains(i.ingredientId))
+        .map((i) => i.ingredientId)
+        .toSet();
+    if (relevant.isEmpty) return 0;
+    final have = relevant.where(inventoryIngredientIds.contains).length;
+    return (have * 100 / relevant.length).round();
+  }
+
+  /// Short labels to show on a card, with the main reason as a fallback.
+  static List<String> rankingReasonTags(RankedRecipe ranked) =>
+      ranked.tags.isEmpty ? [ranked.reason] : ranked.tags;
 
   static PrepProposal proposePrep({
     required MealPlan plan,
@@ -261,16 +401,19 @@ class PlannerEngine {
               m.recipeId != null &&
               recipes.containsKey(m.recipeId) &&
               m.status != MealStatus.completed &&
-              m.status != MealStatus.cooked,
+              m.status != MealStatus.cooked &&
+              m.sourceMealId == null,
         )
         .toList();
+    final cookServings = cookServingsFor(meals);
     final usesByComponent =
         <String, List<({ScheduledMeal meal, double qty, QuantityUnit unit})>>{};
     for (final meal in eligible) {
       final recipe = recipes[meal.recipeId]!;
       for (final use in recipe.components) {
         if (!components.containsKey(use.componentId)) continue;
-        final planned = use.quantityPerServing * meal.servings;
+        final planned =
+            use.quantityPerServing * (cookServings[meal.id] ?? meal.servings);
         if (planned <= 0) continue;
         usesByComponent.putIfAbsent(use.componentId, () => []).add((
           meal: meal,
@@ -544,13 +687,23 @@ class PlannerEngine {
     required List<ShoppingItem> existingItems,
     required List<InventoryLot> inventory,
     required bool inventoryEnabled,
+    bool aggregateLeftovers = true,
   }) {
+    // A leftover night adds servings to its cook night instead of shopping
+    // twice. Set [aggregateLeftovers] to false only to inspect raw rows.
+    final cookServings = aggregateLeftovers
+        ? cookServingsFor(meals)
+        : <String, int>{for (final m in meals) m.id: m.servings};
     final totals = <String, _ShoppingDraft>{};
     for (final meal in meals) {
       if (meal.kind != MealKind.recipe || meal.recipeId == null) continue;
+      if (aggregateLeftovers && meal.sourceMealId != null) continue;
       final recipe = recipes[meal.recipeId];
       if (recipe == null) continue;
-      final factor = meal.servings / recipe.baseServings;
+      final servings = cookServings[meal.id] ?? meal.servings;
+      final factor = recipe.baseServings <= 0
+          ? 0.0
+          : servings / recipe.baseServings;
       for (final ri in recipe.ingredients) {
         final ingredient = ingredients[ri.ingredientId];
         if (ingredient == null) continue;
@@ -606,25 +759,62 @@ class PlannerEngine {
       final available = inventoryByKey[entry.key] ?? 0;
       final needed = draft.quantity;
       final remaining = math.max(0.0, needed - available);
-      final stableIngredientKey = entry.key;
-      final existing = existingByStable[stableIngredientKey];
+      final existing = existingByStable[entry.key];
+
       String? packageSuggestion;
-      if (ingredient.packageSize != null && remaining > 0) {
-        final pkg = ingredient.packageSize!;
-        final pkgUnit = ingredient.packageUnit ?? ingredient.canonicalUnit;
-        final pkgInLineUnit = convertQuantity(
-          pkg,
-          pkgUnit,
+      int? packagesToBuy;
+      double packageLeftover = 0;
+      final packageSize = ingredient.packageSize;
+      final packageUnit = ingredient.packageUnit ?? ingredient.canonicalUnit;
+      double? packageInLineUnit;
+      if (packageSize != null && packageSize > 0) {
+        packageInLineUnit = convertQuantity(
+          packageSize,
+          packageUnit,
           draft.unit,
           ingredient: ingredient,
         );
-        if (pkgInLineUnit != null && pkgInLineUnit > 0) {
-          final count = (remaining / pkgInLineUnit).ceil();
+      }
+      if (remaining > 0 && packageSize != null && packageInLineUnit != null) {
+        if (packageInLineUnit > 0) {
+          final count = (remaining / packageInLineUnit).ceil();
+          packagesToBuy = count;
+          packageLeftover = math.max(
+            0.0,
+            count * packageInLineUnit - remaining,
+          );
           packageSuggestion = count == 1
-              ? 'Optional size check: one ${formatQuantity(pkg, pkgUnit)} pack'
-              : 'Optional size check: $count × ${formatQuantity(pkg, pkgUnit)} packs';
+              ? 'Buy one ${formatQuantity(packageSize, packageUnit)} pack'
+              : 'Buy $count × ${formatQuantity(packageSize, packageUnit)} packs';
         }
       }
+
+      double? estCost;
+      final costPerUnit = ingredient.estCostPerUnit;
+      if (remaining > 0 && costPerUnit != null) {
+        final canonicalNeeded = convertQuantity(
+          remaining,
+          draft.unit,
+          ingredient.canonicalUnit,
+          ingredient: ingredient,
+        );
+        if (canonicalNeeded != null) {
+          var cost = canonicalNeeded * costPerUnit;
+          if (packagesToBuy != null && packageSize != null) {
+            final canonicalPack = convertQuantity(
+              packageSize,
+              packageUnit,
+              ingredient.canonicalUnit,
+              ingredient: ingredient,
+            );
+            if (canonicalPack != null) {
+              cost = packagesToBuy * canonicalPack * costPerUnit;
+            }
+          }
+          estCost = (cost * 100).roundToDouble() / 100;
+        }
+      }
+
       lines.add(
         ShoppingLine(
           ingredientId: ingredient.id,
@@ -640,6 +830,10 @@ class PlannerEngine {
           packageSuggestion: packageSuggestion,
           fromInventory: math.min(needed, available),
           unsupportedConversion: draft.unsupported,
+          packagesToBuy: packagesToBuy,
+          packageLeftoverQty: packageLeftover,
+          estCost: estCost,
+          aisleOrder: ingredient.aisleOrder,
           note: available > 0
               ? 'Using ${formatQuantity(math.min(needed, available), draft.unit)} of confirmed pantry stock'
               : '',
@@ -662,14 +856,25 @@ class PlannerEngine {
       );
     }
     lines.sort((a, b) {
-      final catA = _categoryOrder.indexOf(a.category);
-      final catB = _categoryOrder.indexOf(b.category);
-      final c = (catA < 0 ? 99 : catA).compareTo(catB < 0 ? 99 : catB);
-      if (c != 0) return c;
+      // Store order first, then the built-in aisle order as a fallback when
+      // the catalog has not set a custom position.
+      final aisleA = a.aisleOrder ?? 50;
+      final aisleB = b.aisleOrder ?? 50;
+      final byAisle = aisleA.compareTo(aisleB);
+      if (byAisle != 0) return byAisle;
+      final byCategory = _categoryRank(
+        a.category,
+      ).compareTo(_categoryRank(b.category));
+      if (byCategory != 0) return byCategory;
       if (a.manual != b.manual) return a.manual ? 1 : -1;
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
     return lines;
+  }
+
+  static int _categoryRank(String category) {
+    final index = _categoryOrder.indexOf(category);
+    return index < 0 ? 99 : index;
   }
 
   static List<ShoppingItem> toShoppingItems({
@@ -768,6 +973,148 @@ class PlannerEngine {
       }
     }
     return issues;
+  }
+
+  // -------------------------------------------------------------------------
+  // Nutrition and cost
+  // -------------------------------------------------------------------------
+
+  /// Estimated nutrition for the whole recipe, from per-100 g ingredient
+  /// data and reviewed unit conversions. Ingredients without data are left
+  /// out, and [NutritionEstimate.isPartial] says so. No value is invented.
+  static NutritionEstimate estimateRecipeNutrition(
+    Recipe recipe,
+    Map<String, Ingredient> ingredientById,
+  ) {
+    var kcal = 0.0;
+    var protein = 0.0;
+    var carbs = 0.0;
+    var fat = 0.0;
+    var fiber = 0.0;
+    var matched = 0;
+    for (final ri in recipe.ingredients) {
+      final ingredient = ingredientById[ri.ingredientId];
+      if (ingredient == null || !ingredient.hasNutrition) continue;
+      final grams = UnitConverter.gramsFor(ri, ingredient);
+      if (grams == null || grams <= 0) continue;
+      matched++;
+      final hundreds = grams / 100;
+      kcal += (ingredient.kcalPer100g ?? 0) * hundreds;
+      protein += (ingredient.proteinGPer100g ?? 0) * hundreds;
+      carbs += (ingredient.carbsGPer100g ?? 0) * hundreds;
+      fat += (ingredient.fatGPer100g ?? 0) * hundreds;
+      fiber += (ingredient.fiberGPer100g ?? 0) * hundreds;
+    }
+    return NutritionEstimate(
+      kcal: kcal,
+      proteinG: protein,
+      carbsG: carbs,
+      fatG: fat,
+      fiberG: fiber,
+      servings: recipe.baseServings,
+      ingredientCount: recipe.ingredients.length,
+      matchedIngredientCount: matched,
+    );
+  }
+
+  /// Estimated total cost of the recipe, in the same currency as
+  /// [Ingredient.estCostPerUnit]. Null when no ingredient has a price.
+  static double? estimateRecipeCost(
+    Recipe recipe,
+    Map<String, Ingredient> ingredientById,
+  ) {
+    var total = 0.0;
+    var found = false;
+    for (final ri in recipe.ingredients) {
+      final ingredient = ingredientById[ri.ingredientId];
+      final costPerUnit = ingredient?.estCostPerUnit;
+      if (ingredient == null || costPerUnit == null) continue;
+      final amount = convertQuantity(
+        ri.quantity,
+        ri.unit,
+        ingredient.canonicalUnit,
+        ingredient: ingredient,
+      );
+      if (amount == null || amount <= 0) continue;
+      total += amount * costPerUnit;
+      found = true;
+    }
+    if (!found) return null;
+    return (total * 100).roundToDouble() / 100;
+  }
+
+  /// Nutrition for a full plan. Leftover nights do not add nutrition twice;
+  /// their servings are counted on the cook night.
+  static NutritionEstimate estimatePlanNutrition({
+    required List<ScheduledMeal> meals,
+    required Map<String, Recipe> recipeById,
+    required Map<String, Ingredient> ingredientById,
+  }) {
+    final cookServings = cookServingsFor(meals);
+    var kcal = 0.0;
+    var protein = 0.0;
+    var carbs = 0.0;
+    var fat = 0.0;
+    var fiber = 0.0;
+    var cost = 0.0;
+    var servingsTotal = 0;
+    var ingredientCount = 0;
+    var matchedCount = 0;
+    for (final meal in meals) {
+      if (meal.recipeId == null) continue;
+      if (meal.sourceMealId != null &&
+          cookServings.containsKey(meal.sourceMealId)) {
+        continue;
+      }
+      final recipe = recipeById[meal.recipeId];
+      if (recipe == null) continue;
+      final base = estimateRecipeNutrition(recipe, ingredientById);
+      final servings = cookServings[meal.id] ?? meal.servings;
+      final factor = recipe.baseServings <= 0
+          ? 0.0
+          : servings / recipe.baseServings;
+      kcal += base.kcal * factor;
+      protein += base.proteinG * factor;
+      carbs += base.carbsG * factor;
+      fat += base.fatG * factor;
+      fiber += base.fiberG * factor;
+      cost += (estimateRecipeCost(recipe, ingredientById) ?? 0) * factor;
+      servingsTotal += servings;
+      ingredientCount += base.ingredientCount;
+      matchedCount += base.matchedIngredientCount;
+    }
+    return NutritionEstimate(
+      kcal: kcal,
+      proteinG: protein,
+      carbsG: carbs,
+      fatG: fat,
+      fiberG: fiber,
+      cost: cost,
+      servings: servingsTotal,
+      ingredientCount: ingredientCount,
+      matchedIngredientCount: matchedCount,
+    );
+  }
+
+  /// Servings each cook night must produce. A leftover night adds its
+  /// servings to the meal it points at. Dangling links count as their own
+  /// meal so food is never dropped.
+  static Map<String, int> cookServingsFor(List<ScheduledMeal> meals) {
+    final byId = {for (final meal in meals) meal.id: meal};
+    final out = <String, int>{};
+    for (final meal in meals) {
+      if (!meal.isLeftover) {
+        out.putIfAbsent(meal.id, () => meal.servings);
+        continue;
+      }
+      final parent = byId[meal.sourceMealId];
+      if (parent == null) {
+        out.putIfAbsent(meal.id, () => meal.servings);
+        continue;
+      }
+      out[parent.id] = (out[parent.id] ?? parent.servings) + meal.servings;
+    }
+    return out;
   }
 
   static int _compareMeals(ScheduledMeal a, ScheduledMeal b) {

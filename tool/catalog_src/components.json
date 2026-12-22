@@ -1,0 +1,538 @@
+[
+ {
+  "id": "component-herb-chicken",
+  "name": "Herb-roast chicken",
+  "description": "Chicken roasted with herbs and lemon, ready to slice for bowls, wraps and salads.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 40,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 220 C / 425 F.",
+   "Rub the chicken with oil, salt, pepper and chopped herbs.",
+   "Roast for 35 to 40 minutes until the juices run clear and the centre reaches 74 C / 165 F.",
+   "Rest for 10 minutes, then slice or pull the meat."
+  ],
+  "storage_guidance": "Fridge 3 days. Freeze up to 2 months.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-roasted-veg",
+  "name": "Roasted carrots & zucchini",
+  "description": "Tray of carrots and zucchini, roasted until the edges caramelise.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 35,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 210 C / 410 F.",
+   "Cut the vegetables into even pieces and toss with oil, salt and pepper.",
+   "Roast for 25 to 30 minutes, turning once, until tender and browned."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-herbed-grains",
+  "name": "Herbed quinoa",
+  "description": "Quinoa cooked in broth and finished with herbs and lemon.",
+  "equipment": [
+   "saucepan"
+  ],
+  "prep_minutes": 25,
+  "unit": "gram",
+  "steps": [
+   "Rinse the quinoa and simmer in twice its volume of broth for 15 minutes.",
+   "Turn off the heat and steam, covered, for 5 minutes.",
+   "Fluff with a fork and fold in herbs, lemon juice and olive oil."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-tahini-lemon",
+  "name": "Lemon tahini drizzle",
+  "description": "Tahini loosened with lemon and water into a pourable dressing.",
+  "equipment": [
+   "bowl"
+  ],
+  "prep_minutes": 5,
+  "unit": "milliliter",
+  "steps": [
+   "Whisk tahini with lemon juice, a pinch of salt and 2 tbsp cold water.",
+   "Add water a spoon at a time until it pours easily."
+  ],
+  "storage_guidance": "Fridge 5 days. Stir before use.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-pickled-onion",
+  "name": "Quick-pickled red onion",
+  "description": "Thin red onion slices pickled in vinegar and sugar.",
+  "equipment": [
+   "bowl"
+  ],
+  "prep_minutes": 10,
+  "unit": "gram",
+  "steps": [
+   "Slice the onion thinly and cover with vinegar, sugar and salt.",
+   "Leave for at least 15 minutes, stirring once."
+  ],
+  "storage_guidance": "Fridge 2 weeks.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-pulled-pork",
+  "name": "Slow pulled pork",
+  "description": "Pork shoulder cooked low until it pulls apart.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 180,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 150 C / 300 F.",
+   "Rub the pork with spices and sit it in a tray with a splash of water.",
+   "Cover tightly and cook for 3 hours until it pulls apart with a fork.",
+   "Shred the meat and mix with the tray juices."
+  ],
+  "storage_guidance": "Fridge 4 days. Freeze up to 3 months.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-spiced-beef",
+  "name": "Spiced ground beef",
+  "description": "Ground beef browned with onion, cumin and paprika.",
+  "equipment": [
+   "pan"
+  ],
+  "prep_minutes": 20,
+  "unit": "gram",
+  "steps": [
+   "Brown the beef in a dry hot pan, breaking it up.",
+   "Add diced onion, garlic and spices and cook for 5 minutes more.",
+   "Season and cool before storing."
+  ],
+  "storage_guidance": "Fridge 3 days. Freeze up to 2 months.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-turkey-meatballs",
+  "name": "Baked turkey meatballs",
+  "description": "Turkey meatballs baked on a tray.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 30,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 200 C / 400 F.",
+   "Mix the turkey with breadcrumbs, egg, garlic and herbs.",
+   "Shape into balls and bake for 20 minutes."
+  ],
+  "storage_guidance": "Fridge 3 days. Freeze up to 2 months.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-marinara",
+  "name": "Slow marinara",
+  "description": "Tomato sauce simmered with garlic and basil.",
+  "equipment": [
+   "saucepan"
+  ],
+  "prep_minutes": 30,
+  "unit": "milliliter",
+  "steps": [
+   "Soften sliced garlic in olive oil without browning it.",
+   "Add canned tomatoes and a pinch of sugar and salt.",
+   "Simmer for 20 minutes, then stir in torn basil."
+  ],
+  "storage_guidance": "Fridge 5 days. Freeze up to 3 months.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-pesto",
+  "name": "Basil pesto",
+  "description": "Basil, parmesan and nuts blended with olive oil.",
+  "equipment": [
+   "blender"
+  ],
+  "prep_minutes": 10,
+  "unit": "gram",
+  "steps": [
+   "Blitz basil, parmesan, nuts and garlic with olive oil and a pinch of salt.",
+   "Add oil until it spoon-pours."
+  ],
+  "storage_guidance": "Fridge 1 week. Cover with oil.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-chimichurri",
+  "name": "Chimichurri",
+  "description": "Parsley, oregano and vinegar sauce for grilled food.",
+  "equipment": [
+   "bowl"
+  ],
+  "prep_minutes": 10,
+  "unit": "milliliter",
+  "steps": [
+   "Chop parsley finely and mix with garlic, oregano and vinegar.",
+   "Whisk in olive oil and season."
+  ],
+  "storage_guidance": "Fridge 1 week.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-crispy-tofu",
+  "name": "Crispy baked tofu",
+  "description": "Tofu cubes baked until firm and golden.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 30,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 210 C / 410 F and press the tofu dry.",
+   "Cube it, toss with cornstarch, oil and salt.",
+   "Bake for 25 minutes, turning once."
+  ],
+  "storage_guidance": "Fridge 3 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-roasted-roots",
+  "name": "Roasted root vegetables",
+  "description": "Carrot, potato and sweet potato roasted together.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 40,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 210 C / 410 F.",
+   "Cut the roots into similar pieces and toss with oil and salt.",
+   "Roast for 35 minutes, turning twice."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-med-veg",
+  "name": "Roasted Mediterranean vegetables",
+  "description": "Eggplant, pepper and zucchini roasted with oregano.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 35,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 200 C / 400 F.",
+   "Cut the vegetables into chunks and toss with oil, oregano and salt.",
+   "Roast for 30 minutes until soft and browned."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-farro",
+  "name": "Cooked farro",
+  "description": "Farro simmered until chewy.",
+  "equipment": [
+   "saucepan"
+  ],
+  "prep_minutes": 30,
+  "unit": "gram",
+  "steps": [
+   "Simmer farro in salted water for 25 minutes.",
+   "Drain and toss with a little olive oil."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-brown-rice",
+  "name": "Cooked brown rice",
+  "description": "Brown rice cooked until tender.",
+  "equipment": [
+   "saucepan"
+  ],
+  "prep_minutes": 35,
+  "unit": "gram",
+  "steps": [
+   "Rinse the rice and simmer, covered, in twice its volume of water for 30 minutes.",
+   "Rest for 5 minutes and fluff."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-coconut-curry",
+  "name": "Coconut curry base",
+  "description": "Coconut milk simmered with curry paste and aromatics.",
+  "equipment": [
+   "pan"
+  ],
+  "prep_minutes": 25,
+  "unit": "milliliter",
+  "steps": [
+   "Fry onion, garlic and ginger, then add curry powder.",
+   "Add coconut milk and simmer for 15 minutes."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-lentil-bolognese",
+  "name": "Lentil bolognese",
+  "description": "Lentils simmered in tomato with carrot and celery.",
+  "equipment": [
+   "pan"
+  ],
+  "prep_minutes": 35,
+  "unit": "milliliter",
+  "steps": [
+   "Soften diced carrot, celery and onion in oil.",
+   "Add lentils, canned tomatoes and broth and simmer for 25 minutes."
+  ],
+  "storage_guidance": "Fridge 5 days. Freeze up to 3 months.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-slow-beans",
+  "name": "Slow-cooked white beans",
+  "description": "Beans simmered with garlic and herbs.",
+  "equipment": [
+   "pan"
+  ],
+  "prep_minutes": 60,
+  "unit": "gram",
+  "steps": [
+   "Soften garlic and onion in olive oil.",
+   "Add drained beans, broth and herbs and simmer for 40 minutes."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-hummus",
+  "name": "Lemon hummus",
+  "description": "Chickpeas blended with tahini and lemon.",
+  "equipment": [
+   "blender"
+  ],
+  "prep_minutes": 10,
+  "unit": "gram",
+  "steps": [
+   "Blend chickpeas, tahini, lemon juice, garlic and salt.",
+   "Add cold water until smooth."
+  ],
+  "storage_guidance": "Fridge 5 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-tzatziki",
+  "name": "Cucumber yogurt",
+  "description": "Yogurt with grated cucumber and lemon.",
+  "equipment": [
+   "bowl"
+  ],
+  "prep_minutes": 10,
+  "unit": "gram",
+  "steps": [
+   "Grate and squeeze the cucumber dry.",
+   "Mix with yogurt, lemon juice, garlic and salt."
+  ],
+  "storage_guidance": "Fridge 3 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-salsa-verde",
+  "name": "Green herb salsa",
+  "description": "Parsley and cilantro sauce with lime.",
+  "equipment": [
+   "blender"
+  ],
+  "prep_minutes": 10,
+  "unit": "milliliter",
+  "steps": [
+   "Blend herbs with lime juice, garlic, olive oil and salt."
+  ],
+  "storage_guidance": "Fridge 5 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-pickled-cabbage",
+  "name": "Quick-pickled cabbage",
+  "description": "Red cabbage pickled with vinegar and salt.",
+  "equipment": [
+   "bowl"
+  ],
+  "prep_minutes": 10,
+  "unit": "gram",
+  "steps": [
+   "Shred the cabbage and massage with salt.",
+   "Cover with vinegar and sugar and rest for 20 minutes."
+  ],
+  "storage_guidance": "Fridge 2 weeks.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-charred-broccoli",
+  "name": "Charred broccoli",
+  "description": "Broccoli roasted at high heat with lemon.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 25,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 220 C / 425 F.",
+   "Toss broccoli with oil, salt and sliced garlic.",
+   "Roast for 18 minutes, then squeeze over lemon."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-baked-salmon",
+  "name": "Baked salmon",
+  "description": "Salmon fillets baked with lemon and dill.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 20,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 200 C / 400 F.",
+   "Put salmon on a lined tray with lemon slices and dill.",
+   "Bake for 14 minutes until it flakes."
+  ],
+  "storage_guidance": "Fridge 2 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-roast-veg-couscous",
+  "name": "Couscous with herbs",
+  "description": "Couscous steamed and finished with herbs.",
+  "equipment": [
+   "bowl"
+  ],
+  "prep_minutes": 10,
+  "unit": "gram",
+  "steps": [
+   "Cover the couscous with boiling broth and rest for 5 minutes.",
+   "Fork through with olive oil, lemon and herbs."
+  ],
+  "storage_guidance": "Fridge 3 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-braised-lamb",
+  "name": "Braised lamb",
+  "description": "Lamb shoulder braised with tomato and warm spices.",
+  "equipment": [
+   "oven",
+   "pan"
+  ],
+  "prep_minutes": 150,
+  "unit": "gram",
+  "steps": [
+   "Brown the lamb, then add onion, garlic and spices.",
+   "Add tomatoes and broth, cover and cook at 160 C / 320 F for 2 hours.",
+   "Shred the meat into the sauce."
+  ],
+  "storage_guidance": "Fridge 4 days. Freeze up to 3 months.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-shredded-chicken",
+  "name": "Poached shredded chicken",
+  "description": "Chicken gently poached and shredded.",
+  "equipment": [
+   "saucepan"
+  ],
+  "prep_minutes": 30,
+  "unit": "gram",
+  "steps": [
+   "Poach the chicken in seasoned broth for 20 minutes.",
+   "Rest, then shred with two forks."
+  ],
+  "storage_guidance": "Fridge 3 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-roasted-sweet-potato",
+  "name": "Roasted sweet potato",
+  "description": "Sweet potato wedges roasted until soft.",
+  "equipment": [
+   "oven",
+   "tray"
+  ],
+  "prep_minutes": 35,
+  "unit": "gram",
+  "steps": [
+   "Heat the oven to 210 C / 410 F.",
+   "Toss wedges with oil, salt and paprika.",
+   "Roast for 30 minutes, turning once."
+  ],
+  "storage_guidance": "Fridge 4 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ },
+ {
+  "id": "component-mushroom-mix",
+  "name": "Garlic mushrooms",
+  "description": "Mushrooms browned with garlic and thyme.",
+  "equipment": [
+   "pan"
+  ],
+  "prep_minutes": 15,
+  "unit": "gram",
+  "steps": [
+   "Brown the mushrooms in a hot pan without crowding them.",
+   "Add garlic, thyme and butter and cook 2 minutes more."
+  ],
+  "storage_guidance": "Fridge 3 days.",
+  "safety_source_id": "src-usda-leftovers",
+  "timer_minutes": 0
+ }
+]

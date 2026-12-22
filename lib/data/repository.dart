@@ -128,6 +128,8 @@ class PlanRepository {
         'is_user_created': recipe.isUserCreated ? 1 : 0,
         'created_at': (recipe.createdAt ?? DateTime.now()).toIso8601String(),
         'updated_at': DateTime.now().toIso8601String(),
+        'image_url': recipe.imageUrl,
+        'catalog_version': recipe.catalogVersion,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       await txn.delete(
         'recipe_ingredients',
@@ -154,6 +156,9 @@ class PlanRepository {
         });
       }
     });
+    // The full-text row needs the ingredient names, which change with the
+    // recipe. A rebuild is cheap for a local catalogue.
+    await AppDatabase.rebuildRecipeFts(database);
   }
 
   Future<int> mealCountForRecipe(String recipeId) async {
@@ -254,6 +259,10 @@ class PlanRepository {
       reduceMotion: map['reduce_motion'] == 'true',
       ai: AiConfig.fromMap(ai),
       onboarded: map['onboarded'] == 'true',
+      unitSystem: map['unit_system'] ?? 'metric',
+      excludedAllergens: _stringSet(map['excluded_allergens']),
+      excludedDiets: _stringSet(map['excluded_diets']),
+      aiAutoSuggestEnabled: map['ai_auto_suggest'] == 'true',
     );
   }
 
@@ -267,6 +276,10 @@ class PlanRepository {
       'reduce_motion': settings.reduceMotion.toString(),
       'ai': jsonEncode(settings.ai.toMap()),
       'onboarded': settings.onboarded.toString(),
+      'unit_system': settings.unitSystem,
+      'excluded_allergens': jsonEncode(settings.excludedAllergens.toList()),
+      'excluded_diets': jsonEncode(settings.excludedDiets.toList()),
+      'ai_auto_suggest': settings.aiAutoSuggestEnabled.toString(),
     };
     final batch = database.batch();
     for (final e in values.entries) {
@@ -1016,28 +1029,437 @@ class PlanRepository {
     return out;
   }
 
-  /// Replace all local rows with the backup. Runs in one transaction and
-  /// leaves foreign keys off only for the duration of the write.
-  Future<void> importBackup(Map<String, dynamic> tables) async {
+  Future<void> importBackup(Map<String, dynamic> tables) =>
+      importBackupData(tables);
+
+  /// Restore a backup. [BackupImportMode.replace] clears local rows first.
+  /// [BackupImportMode.merge] upserts rows by primary key and never deletes
+  /// plans, stock or user recipes.
+  Future<void> importBackupData(
+    Map<String, dynamic> tables, {
+    BackupImportMode mode = BackupImportMode.replace,
+  }) async {
     final db = await _d;
     await db.execute('PRAGMA foreign_keys = OFF');
     try {
       await db.transaction((txn) async {
-        for (final table in backupTables.reversed) {
-          await txn.delete(table);
+        if (mode == BackupImportMode.replace) {
+          for (final table in backupTables.reversed) {
+            await txn.delete(table);
+          }
         }
         for (final table in backupTables) {
           final rows = tables[table];
           if (rows is! List) continue;
           for (final row in rows) {
             if (row is Map) {
-              await txn.insert(table, Map<String, Object?>.from(row));
+              await txn.insert(
+                table,
+                Map<String, Object?>.from(row),
+                conflictAlgorithm: ConflictAlgorithm.replace,
+              );
             }
           }
         }
       });
+      await AppDatabase.rebuildRecipeFts(db);
     } finally {
       await db.execute('PRAGMA foreign_keys = ON');
     }
   }
+
+  // -------------------------------------------------------------------------
+  // Lightweight library projections
+  // -------------------------------------------------------------------------
+
+  /// One row per id, for cards and lists. Unknown ids are skipped.
+  Future<List<RecipeSummary>> summariesForIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final database = await _d;
+    final placeholders = List.filled(ids.length, '?').join(',');
+    final rows = await database.rawQuery(
+      '''
+      SELECT
+        r.*,
+        CASE WHEN fav.recipe_id IS NULL THEN 0 ELSE 1 END AS is_favorite
+      FROM recipes r
+      LEFT JOIN favorites fav ON fav.recipe_id = r.id
+      WHERE r.id IN ($placeholders)
+      ''',
+      ids,
+    );
+    final componentRows = await database.query(
+      'recipe_components',
+      columns: ['recipe_id', 'component_id'],
+      where: 'recipe_id IN ($placeholders)',
+      whereArgs: ids,
+    );
+    final components = <String, List<String>>{};
+    for (final row in componentRows) {
+      components
+          .putIfAbsent(row['recipe_id'] as String, () => [])
+          .add(row['component_id'] as String);
+    }
+    final byId = {
+      for (final row in rows)
+        row['id'] as String: RecipeSummary.fromRow(
+          row,
+          componentIds: components[row['id']] ?? const [],
+          isFavorite: (row['is_favorite'] as num?)?.toInt() == 1,
+        ),
+    };
+    return [
+      for (final id in ids)
+        if (byId[id] != null) byId[id]!,
+    ];
+  }
+
+  /// Full recipe with ingredient and component rows. Null when missing.
+  Future<Recipe?> loadRecipe(String id) async {
+    final database = await _d;
+    final rows = await database.query(
+      'recipes',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final ingredientRows = await database.query(
+      'recipe_ingredients',
+      where: 'recipe_id = ?',
+      whereArgs: [id],
+      orderBy: 'id',
+    );
+    final componentRows = await database.query(
+      'recipe_components',
+      where: 'recipe_id = ?',
+      whereArgs: [id],
+    );
+    return Recipe(
+      id: row['id'] as String,
+      title: row['title'] as String,
+      subtitle: row['subtitle'] as String? ?? '',
+      description: row['description'] as String? ?? '',
+      cuisine: row['cuisine'] as String? ?? '',
+      imageAsset: row['image_asset'] as String? ?? '',
+      prepMinutes: (row['prep_minutes'] as num?)?.toInt() ?? 0,
+      cookMinutes: (row['cook_minutes'] as num?)?.toInt() ?? 0,
+      baseServings: (row['base_servings'] as num?)?.toInt() ?? 2,
+      difficulty: row['difficulty'] as String? ?? 'easy',
+      costTier: row['cost_tier'] as String? ?? 'moderate',
+      mealTypes: stringListFromDb(row['meal_types']),
+      tags: stringListFromDb(row['tags']),
+      dietTags: stringListFromDb(row['diet_tags']),
+      allergenTags: stringListFromDb(row['allergen_tags']),
+      equipment: stringListFromDb(row['equipment']),
+      ingredients: ingredientRows.map(RecipeIngredient.fromMap).toList(),
+      components: componentRows.map(ComponentUse.fromMap).toList(),
+      steps: stringListFromDb(row['steps']),
+      sourceId: row['source_id'] as String? ?? '',
+      notes: row['notes'] as String? ?? '',
+      isUserCreated: (row['is_user_created'] as num?)?.toInt() == 1,
+      createdAt: row['created_at'] == null
+          ? null
+          : DateTime.tryParse(row['created_at'] as String),
+      updatedAt: row['updated_at'] == null
+          ? null
+          : DateTime.tryParse(row['updated_at'] as String),
+      imageUrl: row['image_url'] as String?,
+      catalogVersion: (row['catalog_version'] as num?)?.toInt() ?? 1,
+      rating: (row['rating'] as num?)?.toInt(),
+      cookCount: (row['cook_count'] as num?)?.toInt() ?? 0,
+      lastCookedAt: row['last_cooked_at'] == null
+          ? null
+          : DateTime.tryParse(row['last_cooked_at'] as String),
+    );
+  }
+
+  Future<int> countRecipes() async {
+    final rows = await (await _d).rawQuery('SELECT COUNT(*) AS n FROM recipes');
+    return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  // -------------------------------------------------------------------------
+  // Ratings, cook history and barcodes
+  // -------------------------------------------------------------------------
+
+  Future<void> rateRecipe(String recipeId, int? rating) async {
+    if (rating != null && (rating < 1 || rating > 5)) {
+      throw ArgumentError.value(rating, 'rating', 'Must be 1 to 5, or null');
+    }
+    await (await _d).update(
+      'recipes',
+      {'rating': rating},
+      where: 'id = ?',
+      whereArgs: [recipeId],
+    );
+  }
+
+  Future<void> logCook(String recipeId) async {
+    final database = await _d;
+    final now = DateTime.now();
+    await database.transaction((txn) async {
+      await txn.rawUpdate(
+        'UPDATE recipes SET cook_count = cook_count + 1, last_cooked_at = ? WHERE id = ?',
+        [now.toIso8601String(), recipeId],
+      );
+      await txn.insert('completion_events', {
+        'id': newId('event'),
+        'type': 'recipe_cooked',
+        'entity_id': recipeId,
+        'idempotency_key': newId('cook'),
+        'payload': jsonEncode({'at': now.toIso8601String()}),
+        'created_at': now.toIso8601String(),
+      });
+    });
+  }
+
+  Future<Ingredient?> ingredientByBarcode(String barcode) async {
+    final rows = await (await _d).query(
+      'ingredients',
+      where: 'barcode = ?',
+      whereArgs: [barcode],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : Ingredient.fromMap(rows.first);
+  }
+
+  /// Bind a scanned barcode to an ingredient so it works offline from now on.
+  Future<void> bindBarcode(String ingredientId, String barcode) async {
+    await (await _d).update(
+      'ingredients',
+      {'barcode': barcode},
+      where: 'id = ?',
+      whereArgs: [ingredientId],
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Week templates and store aisles
+  // -------------------------------------------------------------------------
+
+  Future<List<WeekTemplate>> loadWeekTemplates() async {
+    final rows = await (await _d).query(
+      'week_templates',
+      orderBy: 'created_at DESC',
+    );
+    return rows.map(WeekTemplate.fromMap).toList();
+  }
+
+  Future<void> saveWeekTemplate(WeekTemplate template) async {
+    await (await _d).insert(
+      'week_templates',
+      template.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteWeekTemplate(String id) async {
+    await (await _d).delete(
+      'week_templates',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<Map<String, StoreAisle>> loadStoreAisles() async {
+    final rows = await (await _d).query('store_aisles', orderBy: 'sort_order');
+    return {
+      for (final row in rows)
+        row['category'] as String: StoreAisle.fromMap(row),
+    };
+  }
+
+  Future<void> saveStoreAisles(List<StoreAisle> aisles) async {
+    final database = await _d;
+    final batch = database.batch();
+    for (final aisle in aisles) {
+      batch.insert(
+        'store_aisles',
+        aisle.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  // -------------------------------------------------------------------------
+  // Closed-loop inventory
+  // -------------------------------------------------------------------------
+
+  /// Move checked shopping items into stock. Storage and expiry come from the
+  /// ingredient defaults. A repeated call adds nothing.
+  Future<void> checkoutShoppingItemsToInventory(
+    List<ShoppingItem> items,
+  ) async {
+    final database = await _d;
+    final now = DateTime.now();
+    await database.transaction((txn) async {
+      for (final item in items) {
+        final ingredientId = item.ingredientId;
+        if (ingredientId == null || item.quantity <= 0) continue;
+        final key = 'inventory-checkout:${item.planId}:${item.id}';
+        final existing = await txn.query(
+          'completion_events',
+          where: 'idempotency_key = ?',
+          whereArgs: [key],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        final ingredientRows = await txn.query(
+          'ingredients',
+          where: 'id = ?',
+          whereArgs: [ingredientId],
+          limit: 1,
+        );
+        if (ingredientRows.isEmpty) continue;
+        final ingredient = Ingredient.fromMap(ingredientRows.first);
+        final days = ingredient.defaultShelfLifeDays;
+        final lot = InventoryLot(
+          id: newId('inv'),
+          ingredientId: ingredientId,
+          name: item.name.isEmpty ? ingredient.name : item.name,
+          quantity: item.quantity,
+          remaining: item.quantity,
+          unit: item.unit,
+          enteredAt: now,
+          storage: ingredient.defaultStorage,
+          note: 'Checked off the shopping list',
+          expiresAt: days != null && days > 0
+              ? now.add(Duration(days: days))
+              : null,
+        );
+        await txn.insert('inventory_lots', lot.toMap());
+        await txn.insert('completion_events', {
+          'id': newId('event'),
+          'type': 'inventory_checkout',
+          'entity_id': lot.id,
+          'idempotency_key': key,
+          'payload': jsonEncode({
+            'ingredient_id': ingredientId,
+            'quantity': item.quantity,
+            'unit': item.unit.name,
+          }),
+          'created_at': now.toIso8601String(),
+        });
+      }
+    });
+  }
+
+  /// Take a completed meal's ingredients out of stock, oldest expiry first.
+  /// The idempotency key means a second call changes nothing.
+  Future<void> deductMealIngredientsFromInventory(String mealId) async {
+    final database = await _d;
+    final key = 'meal-stock-deduct:$mealId';
+    final now = DateTime.now();
+    await database.transaction((txn) async {
+      final existing = await txn.query(
+        'completion_events',
+        where: 'idempotency_key = ?',
+        whereArgs: [key],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) return;
+      final mealRows = await txn.query(
+        'scheduled_meals',
+        where: 'id = ?',
+        whereArgs: [mealId],
+        limit: 1,
+      );
+      if (mealRows.isEmpty) return;
+      final meal = ScheduledMeal.fromMap(mealRows.first);
+      final deducted = <String, double>{};
+      if (meal.recipeId != null) {
+        final recipeRows = await txn.query(
+          'recipes',
+          columns: ['base_servings'],
+          where: 'id = ?',
+          whereArgs: [meal.recipeId],
+          limit: 1,
+        );
+        if (recipeRows.isNotEmpty) {
+          final baseServings =
+              (recipeRows.first['base_servings'] as num?)?.toInt() ?? 1;
+          final scale = baseServings <= 0 ? 1.0 : meal.servings / baseServings;
+          final ingredientRows = await txn.query(
+            'recipe_ingredients',
+            where: 'recipe_id = ?',
+            whereArgs: [meal.recipeId],
+          );
+          for (final row in ingredientRows) {
+            final needed = RecipeIngredient.fromMap(row);
+            final ingredientRows2 = await txn.query(
+              'ingredients',
+              where: 'id = ?',
+              whereArgs: [needed.ingredientId],
+              limit: 1,
+            );
+            if (ingredientRows2.isEmpty) continue;
+            final ingredient = Ingredient.fromMap(ingredientRows2.first);
+            var remainingNeeded = needed.quantity * scale;
+            final lots = await txn.query(
+              'inventory_lots',
+              where: 'ingredient_id = ? AND remaining > 0',
+              whereArgs: [needed.ingredientId],
+              orderBy: 'expires_at IS NULL, expires_at, entered_at',
+            );
+            for (final lotRow in lots) {
+              if (remainingNeeded <= 0) break;
+              final lot = InventoryLot.fromMap(lotRow);
+              final needInLotUnit = convertQuantity(
+                remainingNeeded,
+                needed.unit,
+                lot.unit,
+                ingredient: ingredient,
+              );
+              if (needInLotUnit == null || needInLotUnit <= 0) break;
+              final take = needInLotUnit > lot.remaining
+                  ? lot.remaining
+                  : needInLotUnit;
+              if (take <= 0) continue;
+              await txn.update(
+                'inventory_lots',
+                {'remaining': lot.remaining - take},
+                where: 'id = ?',
+                whereArgs: [lot.id],
+              );
+              final used = convertQuantity(
+                take,
+                lot.unit,
+                needed.unit,
+                ingredient: ingredient,
+              );
+              if (used != null) remainingNeeded -= used;
+              deducted[lot.id] = (deducted[lot.id] ?? 0) + take;
+            }
+          }
+        }
+      }
+      await txn.insert('completion_events', {
+        'id': newId('event'),
+        'type': 'meal_stock_deducted',
+        'entity_id': mealId,
+        'idempotency_key': key,
+        'payload': jsonEncode({
+          'meal_id': mealId,
+          'recipe_id': meal.recipeId,
+          'deducted': deducted,
+        }),
+        'created_at': now.toIso8601String(),
+      });
+    });
+  }
+}
+
+Set<String> _stringSet(dynamic value) {
+  if (value == null) return const {};
+  if (value is List) return value.map((e) => e.toString()).toSet();
+  if (value is String && value.isNotEmpty) {
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is List) return decoded.map((e) => e.toString()).toSet();
+    } catch (_) {}
+  }
+  return const {};
 }
