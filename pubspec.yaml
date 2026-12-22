@@ -72,7 +72,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
-    - assets/data/
     - assets/credits/
   fonts:
     - family: NunitoSans
