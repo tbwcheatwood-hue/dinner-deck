@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/ai_service.dart';
+import '../../core/theme.dart';
 import '../../core/ids.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
@@ -42,6 +44,9 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
   String _imagePath = 'assets/images/roasted-veg-salad.jpg';
   bool _loaded = false;
   bool _saving = false;
+  bool _importing = false;
+  String? _importNote;
+  List<String> _unmapped = const [];
 
   @override
   void initState() {
@@ -164,7 +169,19 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
                       ),
                       const SizedBox(height: 6),
                       OutlinedButton.icon(
-                        onPressed: () => _importJson(context),
+                        onPressed: _importing ? null : () => _importFromUrl(context),
+                        icon: const Icon(Icons.link_rounded, size: 18),
+                        label: const Text('Import from link'),
+                      ),
+                      const SizedBox(height: 6),
+                      OutlinedButton.icon(
+                        onPressed: _importing ? null : () => _importFromText(context),
+                        icon: const Icon(Icons.content_paste_rounded, size: 18),
+                        label: const Text('Paste recipe text'),
+                      ),
+                      const SizedBox(height: 6),
+                      OutlinedButton.icon(
+                        onPressed: _importing ? null : () => _importJson(context),
                         icon: const Icon(Icons.data_object_rounded, size: 18),
                         label: const Text('Import JSON'),
                       ),
@@ -173,6 +190,55 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
                 ),
               ],
             ),
+            if (_importing) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 6),
+              Text(
+                'Reading the recipe. This can take a few seconds.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (_importNote != null && !_importing) ...[
+              const SizedBox(height: 12),
+              SoftCard(
+                padding: const EdgeInsets.all(12),
+                color: AppColors.cobaltSoft,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 18,
+                      color: AppColors.cobalt,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _importNote!,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Dismiss',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => _importNote = null),
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (_unmapped.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Not linked to an ingredient yet: ${_unmapped.join(', ')}. '
+                'Pick the closest ingredient in the rows below, or add the row again.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.orangeDeep,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             TextField(
               controller: _title,
@@ -386,6 +452,156 @@ class _RecipeEditorScreenState extends State<RecipeEditorScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _importFromUrl(BuildContext context) async {
+    final field = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import from a link'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Paste a recipe page link. The page is read on this device. '
+              'If the page has structured recipe data, no model is used.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: field,
+              keyboardType: TextInputType.url,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'https://example.com/recipe',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, field.text.trim()),
+            child: const Text('Fetch'),
+          ),
+        ],
+      ),
+    );
+    field.dispose();
+    if (url == null || url.isEmpty || !context.mounted) return;
+    await _runImport(context, () => AppScope.read(context).importRecipeFromUrl(url));
+  }
+
+  Future<void> _importFromText(BuildContext context) async {
+    final field = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Paste recipe text'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Paste the ingredients and method. Your local model turns it into '
+              'a draft you can check before saving.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: field,
+              minLines: 6,
+              maxLines: 12,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Ingredients\n- 500 g chicken\n\nMethod\n1. ...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, field.text),
+            child: const Text('Read it'),
+          ),
+        ],
+      ),
+    );
+    field.dispose();
+    if (text == null || text.trim().isEmpty || !context.mounted) return;
+    await _runImport(
+      context,
+      () => AppScope.read(context).importRecipeFromText(text),
+    );
+  }
+
+  Future<void> _runImport(
+    BuildContext context,
+    Future<RecipeDraft> Function() task,
+  ) async {
+    setState(() {
+      _importing = true;
+      _importNote = null;
+      _unmapped = const [];
+    });
+    try {
+      final draft = await task();
+      if (!mounted) return;
+      _applyDraft(draft);
+      setState(() {
+        _importNote = draft.usedModel
+            ? 'Draft read by your local model. Check every line before saving.'
+            : 'Draft read from the page on this device, with no model call. '
+                  'Check every line before saving.';
+      });
+    } on AiException catch (error) {
+      if (context.mounted) showToast(context, error.message);
+    } catch (error) {
+      if (context.mounted) showToast(context, 'Import failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  void _applyDraft(RecipeDraft draft) {
+    _title.text = draft.title;
+    _subtitle.text = draft.subtitle;
+    _description.text = draft.description;
+    if (draft.cuisine.isNotEmpty) _cuisine.text = draft.cuisine;
+    _prep.text = '${draft.prepMinutes}';
+    _cook.text = '${draft.cookMinutes}';
+    _servings.text = '${draft.baseServings}';
+    _difficulty = ['easy', 'medium', 'project'].contains(draft.difficulty)
+        ? draft.difficulty
+        : _difficulty;
+    _cost = ['budget', 'moderate', 'premium'].contains(draft.costTier)
+        ? draft.costTier
+        : _cost;
+    _steps.text = draft.steps.join('\n');
+    _rows.clear();
+    for (final item in draft.ingredients) {
+      _rows.add(
+        _IngredientRow(
+          ingredientId: item.ingredientId,
+          quantity: formatNumber(item.quantity),
+          unit: item.unit,
+        ),
+      );
+    }
+    if (_rows.isEmpty) _rows.add(_IngredientRow());
+    _unmapped = draft.unmappedIngredients;
+    setState(() {});
   }
 
   Future<void> _pickImage(BuildContext context) async {

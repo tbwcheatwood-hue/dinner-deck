@@ -211,6 +211,23 @@ PROTEIN_EXTRA = {
     "eggs": [("butter", 8, "gram", "butter")],
 }
 
+# Diet content of the cook-once components. Bowls, wraps and salads take their
+# protein from a component, so a recipe with no meat in its own item list can
+# still contain meat. Key kept in sync with catalog_src/components.json.
+COMPONENT_CONTENT = {
+    "component-herb-chicken": {"meat"},
+    "component-pulled-pork": {"meat"},
+    "component-spiced-beef": {"meat"},
+    "component-turkey-meatballs": {"meat", "gluten"},
+    "component-baked-salmon": {"meat"},
+    "component-shredded-chicken": {"meat"},
+    "component-braised-lamb": {"meat"},
+    "component-pesto": {"dairy"},
+    "component-tzatziki": {"dairy"},
+    "component-farro": {"gluten"},
+    "component-roast-veg-couscous": {"gluten"},
+}
+
 VEGAN_PROTEINS = {"tofu", "canned-chickpeas", "canned-beans", "lentils"}
 MEAT_PROTEINS = {
     "chicken-breast", "chicken-thigh", "beef-mince", "turkey-mince",
@@ -281,7 +298,7 @@ class Builder:
             unique_components.append(use)
         components = unique_components
         diet, allergens, kcal, protein, carbs, fat, fiber, cost = self._analyse(
-            items, servings
+            items, servings, components
         )
         tags = sorted(set(extra_tags))
         self.recipes.append(
@@ -347,7 +364,7 @@ class Builder:
             merged[key] += qty
         return [(k[0], merged[k], k[1], k[2]) for k in order]
 
-    def _analyse(self, items, servings):
+    def _analyse(self, items, servings, components=None):
         """Estimate per-serving nutrition and derive tags from ingredient data."""
         totals = {"kcal": 0.0, "protein": 0.0, "carbs": 0.0, "fat": 0.0, "fiber": 0.0}
         cost = 0.0
@@ -356,6 +373,17 @@ class Builder:
         has_dairy = False
         has_egg = False
         has_gluten = False
+        # Components carry their own meat, dairy and gluten into the recipe.
+        for use in components or []:
+            content = COMPONENT_CONTENT.get(use[0], set())
+            if "meat" in content:
+                has_meat = True
+            if "dairy" in content:
+                has_dairy = True
+            if "egg" in content:
+                has_egg = True
+            if "gluten" in content:
+                has_gluten = True
         for iid, qty, unit, _ in items:
             ing = self.ingredients.get(iid)
             if ing is None:

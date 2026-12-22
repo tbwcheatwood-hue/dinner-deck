@@ -1,20 +1,34 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
+import '../core/ai_service.dart';
 import '../core/engine.dart';
 import '../core/ids.dart';
+import '../data/catalog_loader.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/search_repository.dart';
 
 class AppController extends ChangeNotifier {
-  AppController(this._repository, {DateTime? clock})
-    : _clock = clock ?? DateTime.now();
+  AppController(
+    this._repository, {
+    DateTime? clock,
+    SearchRepository? search,
+    AiService ai = const AiService(),
+  }) : _clock = clock ?? DateTime.now(),
+       _search = search ?? SearchRepository(_repository.db),
+       _ai = ai;
 
   final PlanRepository _repository;
+  final SearchRepository _search;
+  final AiService _ai;
   final DateTime _clock;
 
   PlanRepository get repository => _repository;
+  SearchRepository get search => _search;
 
   bool loading = true;
   bool busy = false;
@@ -47,6 +61,20 @@ class AppController extends ChangeNotifier {
   String searchQuery = '';
   int selectedTab = 0;
 
+  // Library projection. Full recipes are loaded per page and cached, so boot
+  // never holds all 600 recipes with their steps in memory.
+  List<RecipeSummary> libraryResults = const [];
+  int libraryTotal = 0;
+  bool libraryLoading = false;
+  bool libraryHasMore = false;
+  RecipeSearchQuery libraryQuery = const RecipeSearchQuery();
+  int catalogVersion = 0;
+  int recipeCount = 0;
+  final Map<String, NutritionEstimate> _nutritionCache = {};
+
+  Timer? _searchDebounce;
+  int _searchGeneration = 0;
+
   _SwipeUndo? _lastSwipeUndo;
 
   DateTime get now => _clock;
@@ -66,6 +94,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       weekStart = planningWeekStart(_clock);
+      await _syncCatalog();
       await _loadAll();
       startupError = null;
     } catch (e) {
@@ -76,38 +105,112 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Import the bundled recipe catalog when it is newer than the local one.
+  /// A missing asset or an older device build is not fatal: the seed library
+  /// and the existing rows still work.
+  Future<void> _syncCatalog() async {
+    try {
+      final db = await _repository.db.database;
+      final result = await CatalogLoader(rootBundle).syncIfNeeded(db);
+      catalogVersion = result.catalogVersion;
+    } catch (_) {
+      try {
+        catalogVersion = await CatalogLoader.installedVersion(
+          await _repository.db.database,
+        );
+      } catch (_) {
+        catalogVersion = 0;
+      }
+    }
+  }
+
   Future<void> _loadAll() async {
+    settings = await _repository.loadSettings();
     final results = await Future.wait([
-      _repository.loadRecipes(),
       _repository.loadIngredients(),
       _repository.loadComponents(),
       _repository.loadSources(),
       _repository.loadFavorites(),
       _repository.loadCollections(),
-      _repository.loadSettings(),
       _repository.loadInventory(),
     ]);
-    recipes = results[0] as List<Recipe>;
-    recipeById = {for (final r in recipes) r.id: r};
-    ingredients = results[1] as List<Ingredient>;
+    ingredients = results[0] as List<Ingredient>;
     ingredientById = {for (final i in ingredients) i.id: i};
-    components = results[2] as List<ComponentDef>;
+    components = results[1] as List<ComponentDef>;
     componentById = {for (final c in components) c.id: c};
-    sources = results[3] as List<SourceRecord>;
-    favorites = results[4] as Set<String>;
-    collections = results[5] as List<RecipeCollection>;
-    settings = results[6] as AppSettings;
-    inventory = results[7] as List<InventoryLot>;
+    sources = results[2] as List<SourceRecord>;
+    favorites = results[3] as Set<String>;
+    collections = results[4] as List<RecipeCollection>;
+    inventory = results[5] as List<InventoryLot>;
+    recipeCount = await _repository.countRecipes();
     discoveryFilters = discoveryFilters.copyWith(
       mealType: settings.defaultMealSlot,
     );
     await _loadWeek(weekStart, notify: false);
+    await _loadDiscoveryPool();
+    await _loadFirstLibraryPage();
+  }
+
+  /// Load full recipes for a bounded set so Discover and the week screens have
+  /// real ingredients, without reading the whole catalog.
+  Future<void> _loadDiscoveryPool({int limit = 90}) async {
+    try {
+      final page = await _search.searchRecipes(
+        _withExclusions(const RecipeSearchQuery()),
+        limit: limit,
+      );
+      await _ensureRecipes([
+        ...page.items.map((e) => e.id),
+        ...meals.map((m) => m.recipeId).whereType<String>(),
+      ]);
+    } catch (_) {
+      // A search failure leaves the already loaded pool in place.
+    }
+  }
+
+  /// Load the full recipe rows for [ids] that are not cached yet.
+  Future<void> ensureRecipes(Iterable<String> ids) => _ensureRecipes(ids);
+
+  Future<void> _ensureRecipes(Iterable<String> ids) async {
+    final missing = <String>{
+      for (final id in ids)
+        if (id.isNotEmpty && !recipeById.containsKey(id)) id,
+    };
+    if (missing.isEmpty) return;
+    final loaded = <Recipe>[];
+    for (final id in missing) {
+      try {
+        final recipe = await _repository.loadRecipe(id);
+        if (recipe == null) continue;
+        recipeById[recipe.id] = recipe;
+        loaded.add(recipe);
+      } catch (_) {
+        // Skip a broken row rather than abort the whole screen.
+      }
+    }
+    if (loaded.isNotEmpty) {
+      recipes = [...recipes, ...loaded];
+    }
+  }
+
+  RecipeSearchQuery _withExclusions(RecipeSearchQuery query) => query.copyWith(
+    excludedAllergens: {
+      ...query.excludedAllergens,
+      ...settings.excludedAllergens,
+    },
+    excludedDiets: {...query.excludedDiets, ...settings.excludedDiets},
+  );
+
+  Future<void> _loadFirstLibraryPage() async {
+    libraryQuery = const RecipeSearchQuery();
+    await _executeSearch(reset: true);
   }
 
   Future<void> _loadWeek(DateTime week, {bool notify = true}) async {
     weekStart = startOfWeek(week);
     plan = await _repository.getOrCreatePlan(weekStart);
     meals = await _repository.loadMeals(plan!.id);
+    await _ensureRecipes(meals.map((m) => m.recipeId).whereType<String>());
     sessions = await _repository.loadPrepSessions(plan!.id);
     preparedLots = await _repository.loadPreparedLotsForPlan(plan!.id);
     allocations = await _repository.loadAllocationsForPlan(plan!.id);
@@ -502,6 +605,7 @@ class AppController extends ChangeNotifier {
       'recipe-fish-tacos',
       'recipe-miso-noodles',
     ];
+    await _ensureRecipes(ids);
     final sample = ids.map((id) => recipeById[id]).whereType<Recipe>().toList();
     if (sample.length < 3) return;
     final today = dateOnly(now);
@@ -862,8 +966,12 @@ class AppController extends ChangeNotifier {
       isUserCreated: true,
     );
     await _repository.saveRecipe(toSave);
-    recipes = await _repository.loadRecipes();
-    recipeById = {for (final r in recipes) r.id: r};
+    final saved = await _repository.loadRecipe(toSave.id) ?? toSave;
+    recipeById[saved.id] = saved;
+    recipes = [for (final r in recipes) if (r.id != saved.id) r, saved];
+    _nutritionCache.remove(saved.id);
+    recipeCount = await _repository.countRecipes();
+    await _executeSearch(reset: true);
     notifyListeners();
   }
 
@@ -873,8 +981,11 @@ class AppController extends ChangeNotifier {
       return 'This recipe is used in $count planned meals. Remove those meals first.';
     }
     await _repository.deleteRecipe(id);
-    recipes = await _repository.loadRecipes();
-    recipeById = {for (final r in recipes) r.id: r};
+    recipes = recipes.where((r) => r.id != id).toList();
+    recipeById.remove(id);
+    _nutritionCache.remove(id);
+    recipeCount = await _repository.countRecipes();
+    await _executeSearch(reset: true);
     notifyListeners();
     return null;
   }
@@ -928,6 +1039,428 @@ class AppController extends ChangeNotifier {
         ? null
         : upcoming.first.customTitle ?? recipeTitle(upcoming.first.recipeId);
   }
+  // -------------------------------------------------------------------------
+  // Library search and pagination
+  // -------------------------------------------------------------------------
+
+  /// Debounced search. Each keystroke restarts a 250 ms timer.
+  void runSearch(RecipeSearchQuery query) {
+    libraryQuery = query;
+    _searchDebounce?.cancel();
+    // Drop any page fetch that is still running for the old query, so it
+    // cannot append rows to the new result list.
+    _searchGeneration++;
+    libraryLoading = true;
+    notifyListeners();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      _executeSearch(reset: true);
+    });
+  }
+
+  /// Search without waiting for the debounce. Used by tests and buttons.
+  Future<void> searchNow(RecipeSearchQuery query) async {
+    _searchDebounce?.cancel();
+    libraryQuery = query;
+    await _executeSearch(reset: true);
+  }
+
+  Future<void> loadNextLibraryPage() async {
+    if (libraryLoading || !libraryHasMore) return;
+    await _executeSearch(reset: false);
+  }
+
+  Future<void> clearSearch() async {
+    _searchDebounce?.cancel();
+    await searchNow(const RecipeSearchQuery());
+  }
+
+  Future<void> _executeSearch({required bool reset}) async {
+    final generation = ++_searchGeneration;
+    libraryLoading = true;
+    notifyListeners();
+    try {
+      final page = await _search.searchRecipes(
+        _withExclusions(libraryQuery),
+        limit: 30,
+        offset: reset ? 0 : libraryResults.length,
+      );
+      if (generation != _searchGeneration) return;
+      final List<RecipeSummary> items;
+      if (reset) {
+        items = page.items;
+      } else {
+        // Offset paging can repeat a row when the table changes between
+        // pages. Keep the first copy of each recipe.
+        final seen = {for (final item in libraryResults) item.id};
+        items = [
+          ...libraryResults,
+          ...page.items.where((item) => seen.add(item.id)),
+        ];
+      }
+      libraryResults = items;
+      libraryTotal = page.total;
+      libraryHasMore = items.length < page.total;
+      await _ensureRecipes(items.map((e) => e.id));
+      actionError = null;
+    } catch (error) {
+      if (generation != _searchGeneration) return;
+      actionError = 'Search failed: $error';
+    } finally {
+      if (generation == _searchGeneration) {
+        libraryLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  bool get hasActiveFilters =>
+      libraryQuery.text.trim().isNotEmpty ||
+      libraryQuery.dietTags.isNotEmpty ||
+      libraryQuery.equipment.isNotEmpty ||
+      libraryQuery.costTiers.isNotEmpty ||
+      libraryQuery.cuisines.isNotEmpty ||
+      libraryQuery.maxTotalMinutes != null ||
+      libraryQuery.favoritesOnly ||
+      libraryQuery.minStockMatchPct > 0;
+
+  // -------------------------------------------------------------------------
+  // Ratings, cook history and nutrition
+  // -------------------------------------------------------------------------
+
+  Future<void> rateRecipe(String recipeId, int? rating) async {
+    await _repository.rateRecipe(recipeId, rating);
+    final recipe = recipeById[recipeId];
+    if (recipe != null) {
+      recipeById[recipeId] = recipe.copyWith(
+        rating: rating,
+        clearRating: rating == null,
+      );
+    }
+    final fresh = await _repository.summariesForIds([recipeId]);
+    if (fresh.isNotEmpty) {
+      libraryResults = [
+        for (final item in libraryResults)
+          if (item.id == recipeId) fresh.first else item,
+      ];
+    }
+    notifyListeners();
+  }
+
+  Future<void> logCook(String recipeId) async {
+    await _repository.logCook(recipeId);
+    final now = DateTime.now();
+    final recipe = recipeById[recipeId];
+    if (recipe != null) {
+      recipeById[recipeId] = recipe.copyWith(
+        cookCount: recipe.cookCount + 1,
+        lastCookedAt: now,
+      );
+    }
+    final fresh = await _repository.summariesForIds([recipeId]);
+    if (fresh.isNotEmpty) {
+      libraryResults = [
+        for (final item in libraryResults)
+          if (item.id == recipeId) fresh.first else item,
+      ];
+    }
+    notifyListeners();
+  }
+
+  Future<NutritionEstimate> loadNutrition(String recipeId) async {
+    final cached = _nutritionCache[recipeId];
+    if (cached != null) return cached;
+    await _ensureRecipes([recipeId]);
+    final recipe = recipeById[recipeId];
+    if (recipe == null) return NutritionEstimate.empty;
+    final estimate = PlannerEngine.estimateRecipeNutrition(
+      recipe,
+      ingredientById,
+    );
+    _nutritionCache[recipeId] = estimate;
+    return estimate;
+  }
+
+  NutritionEstimate nutritionForSummary(RecipeSummary summary) {
+    final cached = _nutritionCache[summary.id];
+    if (cached != null) return cached;
+    final recipe = recipeById[summary.id];
+    if (recipe == null) return NutritionEstimate.empty;
+    final estimate = PlannerEngine.estimateRecipeNutrition(
+      recipe,
+      ingredientById,
+    );
+    _nutritionCache[summary.id] = estimate;
+    return estimate;
+  }
+
+  NutritionEstimate get weekNutrition => PlannerEngine.estimatePlanNutrition(
+    meals: meals,
+    recipeById: recipeById,
+    ingredientById: ingredientById,
+  );
+
+  double? get weekCost {
+    final cost = weekNutrition.cost;
+    return cost > 0 ? cost : null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Week templates
+  // -------------------------------------------------------------------------
+
+  Future<List<WeekTemplate>> loadWeekTemplates() =>
+      _repository.loadWeekTemplates();
+
+  Future<void> saveWeekTemplate(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || plan == null) return;
+    final days = <Map<String, dynamic>>[];
+    for (final meal in meals) {
+      if (meal.status == MealStatus.completed) continue;
+      days.add({
+        'weekday': daysBetween(weekStart, meal.date),
+        'slot': meal.slot.name,
+        'kind': meal.kind.name,
+        'recipe_id': meal.recipeId,
+        'custom_title': meal.customTitle,
+        'servings': meal.servings,
+        'sort_order': meal.sortOrder,
+      });
+    }
+    await _repository.saveWeekTemplate(
+      WeekTemplate(
+        id: newId('template'),
+        name: trimmed,
+        description: '${days.length} meals',
+        payload: {'meals': days},
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> applyWeekTemplate(String templateId, DateTime targetWeek) async {
+    final templates = await _repository.loadWeekTemplates();
+    final template = templates.where((t) => t.id == templateId).firstOrNull;
+    if (template == null || plan == null) return;
+    final week = startOfWeek(targetWeek);
+    final rows = template.payload['meals'];
+    if (rows is! List) return;
+    // Replace only future, uncompleted meals so past and cooked days stay.
+    final today = dateOnly(now);
+    for (final meal in meals.toList()) {
+      if (meal.status == MealStatus.completed) continue;
+      if (meal.date.isBefore(today)) continue;
+      await _repository.deleteMeal(meal.id);
+    }
+    for (final row in rows) {
+      if (row is! Map) continue;
+      final weekday = (row['weekday'] as num?)?.toInt() ?? 0;
+      final slot = MealSlot.values.firstWhere(
+        (s) => s.name == row['slot'],
+        orElse: () => MealSlot.dinner,
+      );
+      final kind = MealKind.values.firstWhere(
+        (k) => k.name == row['kind'],
+        orElse: () => MealKind.recipe,
+      );
+      final recipeId = row['recipe_id'] as String?;
+      if (kind == MealKind.recipe && recipeId != null) {
+        await _ensureRecipes([recipeId]);
+      }
+      await _repository.insertMeal(
+        ScheduledMeal(
+          id: newId('meal'),
+          planId: plan!.id,
+          date: addDays(week, weekday.clamp(0, 6)),
+          slot: slot,
+          kind: kind,
+          recipeId: recipeId,
+          customTitle: row['custom_title'] as String?,
+          servings: (row['servings'] as num?)?.toInt() ?? settings.defaultServings,
+          status: MealStatus.planned,
+          sortOrder: (row['sort_order'] as num?)?.toInt() ?? 0,
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+    await _loadWeek(week, notify: false);
+    notifyListeners();
+  }
+
+  Future<void> deleteWeekTemplate(String id) =>
+      _repository.deleteWeekTemplate(id);
+
+  // -------------------------------------------------------------------------
+  // Leftovers
+  // -------------------------------------------------------------------------
+
+  Future<void> planLeftoverNight(
+    String sourceMealId,
+    DateTime date,
+    MealSlot slot,
+  ) async {
+    final parent = mealById(sourceMealId);
+    if (parent == null || plan == null) return;
+    final order = await _repository.nextMealSortOrder(plan!.id, date, slot);
+    await _repository.insertMeal(
+      ScheduledMeal(
+        id: newId('meal'),
+        planId: plan!.id,
+        date: dateOnly(date),
+        slot: slot,
+        kind: MealKind.leftover,
+        recipeId: parent.recipeId,
+        customTitle: parent.customTitle,
+        sourceMealId: parent.id,
+        servings: parent.servings,
+        status: MealStatus.planned,
+        sortOrder: order,
+        createdAt: DateTime.now(),
+      ),
+    );
+    meals = await _repository.loadMeals(plan!.id);
+    await _refreshShopping(notify: false);
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Store aisles and closed-loop inventory
+  // -------------------------------------------------------------------------
+
+  Future<Map<String, StoreAisle>> loadStoreAisles() =>
+      _repository.loadStoreAisles();
+
+  Future<void> saveStoreAisles(List<StoreAisle> aisles) async {
+    await _repository.saveStoreAisles(aisles);
+    await _refreshShopping(notify: false);
+    notifyListeners();
+  }
+
+  Future<int> checkoutShoppingItemsToInventory() async {
+    final checked = shoppingItems.where((i) => i.checked).toList();
+    if (checked.isEmpty) return 0;
+    await _repository.checkoutShoppingItemsToInventory(checked);
+    inventory = await _repository.loadInventory();
+    await _refreshShopping(notify: false);
+    notifyListeners();
+    return checked.where((i) => i.ingredientId != null).length;
+  }
+
+  Future<String?> deductMealIngredients(String mealId) async {
+    final meal = mealById(mealId);
+    if (meal == null) return 'That meal is no longer in this week.';
+    await _repository.deductMealIngredientsFromInventory(mealId);
+    inventory = await _repository.loadInventory();
+    await _refreshShopping(notify: false);
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> refreshShoppingFromPlan() async {
+    await _refreshShopping(notify: false);
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Local AI copilot
+  // -------------------------------------------------------------------------
+
+  bool get aiReady => settings.ai.enabled && settings.ai.model.trim().isNotEmpty;
+
+  Future<List<Substitution>> suggestSubstitutions(
+    String recipeId,
+    String ingredientId,
+  ) async {
+    await _ensureRecipes([recipeId]);
+    final recipe = recipeById[recipeId];
+    if (recipe == null) {
+      throw const AiException('That recipe is not available.');
+    }
+    final missing = recipe.ingredients
+        .where((i) => i.ingredientId == ingredientId)
+        .firstOrNull;
+    if (missing == null) {
+      throw const AiException('That ingredient is not in this recipe.');
+    }
+    return _ai.suggestSubstitutions(
+      settings.ai,
+      recipe,
+      missing,
+      inventory,
+    );
+  }
+
+  Future<List<FridgeRescueSuggestion>> rescueSuggestions() async {
+    final now = DateTime.now();
+    final expiring = inventory
+        .where(
+          (lot) =>
+              lot.remaining > 0 &&
+              lot.expiresAt != null &&
+              lot.expiresAt!.difference(now).inDays <= 3,
+        )
+        .toList();
+    if (expiring.isEmpty) {
+      throw const AiException('Nothing in the fridge is close to spoiling.');
+    }
+    final page = await _search.searchRecipes(
+      _withExclusions(
+        const RecipeSearchQuery(sortBy: RecipeSort.stockMatch),
+      ),
+      limit: 20,
+    );
+    return _ai.suggestFridgeRescueMeals(settings.ai, expiring, page.items);
+  }
+
+  Future<List<String>> askAiForWeek(String request) async {
+    final candidates = libraryResults.isEmpty
+        ? (await _search.searchRecipes(
+            _withExclusions(const RecipeSearchQuery()),
+            limit: 30,
+          )).items
+        : libraryResults;
+    return _ai.generateWeekPlan(
+      settings.ai,
+      request,
+      candidates,
+      settings,
+    );
+  }
+
+  Future<RecipeDraft> importRecipeFromText(String text) =>
+      _ai.parseRecipeFromText(settings.ai, text, ingredients);
+
+  Future<RecipeDraft> importRecipeFromUrl(String url) =>
+      _ai.fetchAndParseRecipeFromUrl(settings.ai, url, ingredients);
+
+  // -------------------------------------------------------------------------
+  // Backup
+  // -------------------------------------------------------------------------
+
+  Future<void> restoreBackupJson(
+    String json, {
+    BackupImportMode mode = BackupImportMode.replace,
+  }) async {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map) {
+      throw const FormatException('The backup is not a JSON object.');
+    }
+    await _repository.importBackupData(
+      Map<String, dynamic>.from(decoded),
+      mode: mode,
+    );
+    await _loadAll();
+    notifyListeners();
+  }
+
+  String? ingredientNameFor(String id) => ingredientById[id]?.name;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
 }
 
 class _SwipeUndo {
