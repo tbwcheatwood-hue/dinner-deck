@@ -83,3 +83,14 @@ keystore for a real release; the bundled one is only for this local build.
 `flutter test` covers unit conversion, the 25 recipe library, prep proposals,
 shopping merges, ranked discovery, a full five-swipe week, prep completion and
 its idempotency key, short-yield conflicts, and persistence across restart.
+
+GitHub Actions runs `flutter analyze` and `flutter test` on every push and pull
+request. The workflow is `.github/workflows/ci.yml`.
+
+## License
+
+The code is released under the MIT license. See `LICENSE`.
+
+The photos are not MIT. Each photo in `assets/images/` keeps the terms of its
+Wikimedia Commons license and author. The full list is in
+`assets/credits/PHOTO_CREDITS.md`. Keep the credits if you reuse a photo.
