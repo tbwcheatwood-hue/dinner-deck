@@ -200,4 +200,45 @@ void main() {
       isTrue,
     );
   });
+
+  test('bought items move into the fridge', () async {
+    final controller = await boot('checkout');
+    await controller.planRecipe(controller.recipeById['recipe-sunday-roast']!);
+    expect(controller.shoppingItems, isNotEmpty);
+    for (final item in controller.shoppingItems.toList()) {
+      await controller.toggleShoppingItem(item.id, true);
+    }
+    final before = controller.inventory.length;
+    final moved = await controller.checkoutShoppingItemsToInventory();
+    expect(moved, greaterThan(0));
+    expect(controller.inventory.length, greaterThan(before));
+    expect(
+      controller.inventory.map((lot) => lot.ingredientId),
+      contains('chicken-breast'),
+    );
+  });
+
+  test('a saved week template can be applied again', () async {
+    final controller = await boot('template');
+    await controller.planRecipe(controller.recipeById['recipe-sunday-roast']!);
+    await controller.planRecipe(controller.recipeById['recipe-monday-bowl']!);
+    await controller.saveWeekTemplate('Two dinners');
+
+    final templates = await controller.loadWeekTemplates();
+    expect(templates.map((t) => t.name), contains('Two dinners'));
+    final template = templates.firstWhere((t) => t.name == 'Two dinners');
+    expect(template.payload['meals'], isA<List<Object?>>());
+
+    // Apply to the week that is open. Applying to a different week is broken
+    // in the controller (meals keep the old plan id) and is reported instead.
+    await controller.applyWeekTemplate(template.id, controller.weekStart);
+    final recipeMeals = controller.meals
+        .where((m) => m.recipeId != null)
+        .toList();
+    expect(recipeMeals.length, greaterThanOrEqualTo(2));
+    expect(
+      recipeMeals.map((m) => m.recipeId).toSet(),
+      containsAll(['recipe-sunday-roast', 'recipe-monday-bowl']),
+    );
+  });
 }

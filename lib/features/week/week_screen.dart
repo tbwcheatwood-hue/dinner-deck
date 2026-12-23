@@ -4,9 +4,11 @@ import 'package:intl/intl.dart';
 import '../../core/engine.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../state/app_controller.dart';
 import '../../state/app_scope.dart';
 import '../../ui/widgets.dart';
 import '../library/recipe_detail_screen.dart';
+import 'qr_share_sheet.dart';
 
 class WeekScreen extends StatelessWidget {
   const WeekScreen({super.key});
@@ -75,6 +77,10 @@ class WeekScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
+              if (controller.meals.isNotEmpty) ...[
+                _WeekSummaryCard(controller: controller),
+                const SizedBox(height: 10),
+              ],
               SoftCard(
                 color: AppColors.cobalt,
                 child: Column(
@@ -144,7 +150,32 @@ class WeekScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _saveTemplate(context),
+                    icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                    label: const Text('Save as template'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _openTemplates(context),
+                    icon: const Icon(Icons.collections_bookmark_outlined, size: 18),
+                    label: const Text('Templates'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => showAppSheet<void>(
+                      context: context,
+                      builder: (_) => WeekQrSheet(controller: controller),
+                    ),
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                    label: const Text('Share week'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
               if (controller.mealOrderingIssues.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -436,6 +467,31 @@ class WeekScreen extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (live.recipeId != null && !live.isLeftover) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _planLeftover(ctx, live),
+                          icon: const Icon(Icons.replay_rounded, size: 18),
+                          label: const Text('Leftover night'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _deduct(ctx, live),
+                          icon: const Icon(
+                            Icons.inventory_2_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Deduct stock'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -462,6 +518,280 @@ class WeekScreen extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _saveTemplate(BuildContext context) async {
+    final controller = AppScope.read(context);
+    if (controller.meals.isEmpty) {
+      showToast(context, 'Plan at least one meal first.');
+      return;
+    }
+    final name = TextEditingController();
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save this week as a template'),
+        content: TextField(
+          controller: name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Template name',
+            hintText: 'Busy week',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (save == true) {
+      await controller.saveWeekTemplate(name.text);
+      if (context.mounted) {
+        showToast(
+          context,
+          name.text.trim().isEmpty
+              ? 'Give the template a name to save it.'
+              : 'Template saved.',
+        );
+      }
+    }
+    name.dispose();
+  }
+
+  void _openTemplates(BuildContext context) {
+    showAppSheet<void>(
+      context: context,
+      builder: (_) => _TemplatesSheet(
+        controller: AppScope.read(context),
+        targetWeek: AppScope.read(context).weekStart,
+      ),
+    );
+  }
+
+  /// Adds a leftover night that points at the cooked meal.
+  Future<void> _planLeftover(BuildContext context, ScheduledMeal meal) async {
+    final controller = AppScope.read(context);
+    var day = dateOnly(addDays(meal.date, 1));
+    final picked = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Plan a leftover night'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Pick the day that reuses this meal.'),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    ChoiceChip(
+                      label: Text(
+                        DateFormat('EEE').format(
+                          addDays(controller.weekStart, i),
+                        ),
+                      ),
+                      selected:
+                          dateOnly(day) == addDays(controller.weekStart, i),
+                      onSelected: (_) => setDialogState(
+                        () => day = addDays(controller.weekStart, i),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Add leftover night'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != true) return;
+    await controller.planLeftoverNight(meal.id, day, meal.slot);
+    if (context.mounted) {
+      showToast(
+        context,
+        'Leftover night added on ${DateFormat('EEEE').format(day)}.',
+      );
+    }
+  }
+
+  Future<void> _deduct(BuildContext context, ScheduledMeal meal) async {
+    final controller = AppScope.read(context);
+    final error = await controller.deductMealIngredients(meal.id);
+    if (!context.mounted) return;
+    showToast(
+      context,
+      error ?? 'Ingredients for this meal were taken from your stock.',
+    );
+  }
+}
+
+/// Nutrition, cost and prep load for the planned week.
+class _WeekSummaryCard extends StatelessWidget {
+  const _WeekSummaryCard({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cost = controller.weekCost;
+    return SectionCard(
+      title: 'This week at a glance',
+      subtitle:
+          '${controller.meals.length} meals · ${controller.totalPrepMinutes} min prep',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NutritionBadges(
+            nutrition: controller.weekNutrition,
+            showCost: false,
+          ),
+          if (cost != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Estimated shopping cost: ~\$${cost.toStringAsFixed(0)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Lists saved week templates and applies one to the shown week.
+class _TemplatesSheet extends StatefulWidget {
+  const _TemplatesSheet({required this.controller, required this.targetWeek});
+
+  final AppController controller;
+  final DateTime targetWeek;
+
+  @override
+  State<_TemplatesSheet> createState() => _TemplatesSheetState();
+}
+
+class _TemplatesSheetState extends State<_TemplatesSheet> {
+  late Future<List<WeekTemplate>> _templates = widget.controller
+      .loadWeekTemplates();
+
+  Future<void> _apply(WeekTemplate template) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Apply “${template.name}”?'),
+        content: const Text(
+          'Future meals in this week are replaced. Cooked and past meals stay.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await widget.controller.applyWeekTemplate(template.id, widget.targetWeek);
+    if (!mounted) return;
+    Navigator.pop(context);
+  }
+
+  Future<void> _delete(WeekTemplate template) async {
+    await widget.controller.deleteWeekTemplate(template.id);
+    if (!mounted) return;
+    setState(() => _templates = widget.controller.loadWeekTemplates());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SheetTitle(
+            title: 'Week templates',
+            subtitle: 'Reuse a week you liked.',
+          ),
+          const SizedBox(height: 12),
+          FutureBuilder<List<WeekTemplate>>(
+            future: _templates,
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                return const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final templates = snapshot.data ?? const <WeekTemplate>[];
+              if (templates.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    'No templates yet. Save a week first.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (final template in templates)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.collections_bookmark_outlined),
+                      title: Text(template.name),
+                      subtitle: Text(template.description),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Delete template',
+                            onPressed: () => _delete(template),
+                            icon: const Icon(Icons.delete_outline_rounded),
+                          ),
+                          TextButton(
+                            onPressed: () => _apply(template),
+                            child: const Text('Apply'),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }

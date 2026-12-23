@@ -317,6 +317,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   void _openFilters(BuildContext context, AppController controller) {
     var filters = controller.discoveryFilters;
+    // Tag lists come from the catalog, so no option can be empty.
+    final diets = controller.recipes
+        .expand((recipe) => recipe.dietTags)
+        .toSet()
+        .toList()
+      ..sort();
+    final allergens = controller.recipes
+        .expand((recipe) => recipe.allergenTags)
+        .toSet()
+        .toList()
+      ..sort();
     showAppSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -380,6 +391,132 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       ),
                   ],
                 ),
+                if (diets.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('Diet', style: Theme.of(ctx).textTheme.titleSmall),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final diet in diets)
+                        FilterChip(
+                          label: Text(diet),
+                          selected: filters.dietTags.contains(diet),
+                          onSelected: (on) {
+                            final next = {...filters.dietTags};
+                            if (on) {
+                              next.add(diet);
+                            } else {
+                              next.remove(diet);
+                            }
+                            setSheetState(
+                              () => filters = filters.copyWith(dietTags: next),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                if (diets.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Hide these diets',
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final diet in diets)
+                        FilterChip(
+                          label: Text(diet),
+                          selected: filters.excludedDiets.contains(diet),
+                          onSelected: (on) {
+                            final next = {...filters.excludedDiets};
+                            if (on) {
+                              next.add(diet);
+                            } else {
+                              next.remove(diet);
+                            }
+                            setSheetState(
+                              () =>
+                                  filters = filters.copyWith(excludedDiets: next),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                if (allergens.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Hide these allergens',
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final allergen in allergens)
+                        FilterChip(
+                          label: Text(allergen),
+                          selected: filters.excludedAllergens.contains(
+                            allergen,
+                          ),
+                          onSelected: (on) {
+                            final next = {...filters.excludedAllergens};
+                            if (on) {
+                              next.add(allergen);
+                            } else {
+                              next.remove(allergen);
+                            }
+                            setSheetState(
+                              () => filters = filters.copyWith(
+                                excludedAllergens: next,
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text(
+                  'Minimum stock match: ${filters.matchStockMinPct}%',
+                  style: Theme.of(ctx).textTheme.titleSmall,
+                ),
+                Slider(
+                  value: filters.matchStockMinPct.toDouble().clamp(0, 100),
+                  min: 0,
+                  max: 100,
+                  divisions: 4,
+                  label: '${filters.matchStockMinPct}%',
+                  onChanged: (v) => setSheetState(
+                    () => filters = filters.copyWith(
+                      matchStockMinPct: v.round(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text('Sort by', style: Theme.of(ctx).textTheme.titleSmall),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final sort in RecipeSort.values)
+                      ChoiceChip(
+                        label: Text(_sortLabel(sort)),
+                        selected: filters.sortBy == sort,
+                        onSelected: (_) => setSheetState(
+                          () => filters = filters.copyWith(sortBy: sort),
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -425,6 +562,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 }
+
+String _sortLabel(RecipeSort sort) => switch (sort) {
+  RecipeSort.relevance => 'Best match',
+  RecipeSort.stockMatch => 'My stock',
+  RecipeSort.quickest => 'Quickest',
+  RecipeSort.rating => 'Rated',
+  RecipeSort.cheapest => 'Cheapest',
+};
 
 class _SwipeCard extends StatelessWidget {
   const _SwipeCard({
@@ -541,6 +686,26 @@ class _SwipeCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (rank.tags.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final tag in rank.tags)
+                        AppPill(
+                          label: tag,
+                          compact: true,
+                          background: AppColors.cobaltSoft,
+                          foreground: AppColors.cobaltDeep,
+                        ),
+                    ],
+                  ),
+                ],
+                if (rank.stockMatchPct > 0) ...[
+                  const SizedBox(height: 10),
+                  StockMatchBar(pct: rank.stockMatchPct),
+                ],
               ],
             ),
           ),

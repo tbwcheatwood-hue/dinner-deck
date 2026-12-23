@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme.dart';
+import '../data/models.dart';
 
 class AppHaptics {
   const AppHaptics._();
@@ -818,6 +819,222 @@ class SheetTitle extends StatelessWidget {
         ),
         ?trailing,
       ],
+    );
+  }
+}
+
+/// A titled card. Screens use it so sections look the same everywhere.
+class SectionCard extends StatelessWidget {
+  const SectionCard({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.action,
+    this.child,
+    this.padding = const EdgeInsets.all(18),
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+  final Widget? child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return SoftCard(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeading(title: title, subtitle: subtitle, action: action),
+          if (child != null) const SizedBox(height: 12),
+          ?child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Per-serving nutrition and cost as small pills. Pass [servings] to show the
+/// figure for a chosen serving count instead of the recipe default.
+class NutritionBadges extends StatelessWidget {
+  const NutritionBadges({
+    super.key,
+    required this.nutrition,
+    this.servings,
+    this.showCost = true,
+    this.wrap = true,
+  });
+
+  final NutritionEstimate nutrition;
+  final int? servings;
+  final bool showCost;
+  final bool wrap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final shown = servings == null
+        ? nutrition
+        : nutrition.scaledTo(servings!.clamp(1, 40));
+    final pills = <Widget>[
+      AppPill(
+        icon: Icons.local_fire_department_rounded,
+        label: '${shown.kcalPerServing.round()} kcal',
+      ),
+      AppPill(
+        icon: Icons.fitness_center_rounded,
+        label: '${shown.proteinPerServing.round()} g protein',
+      ),
+      AppPill(label: '${shown.carbsPerServing.round()} g carbs'),
+      AppPill(label: '${shown.fatPerServing.round()} g fat'),
+      if (shown.fiberPerServing >= 1)
+        AppPill(label: '${shown.fiberPerServing.round()} g fiber'),
+      if (showCost && shown.costPerServing > 0)
+        AppPill(label: '~\$${shown.costPerServing.toStringAsFixed(2)}'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (wrap)
+          Wrap(spacing: 8, runSpacing: 8, children: pills)
+        else
+          Row(children: [for (final p in pills) Padding(padding: const EdgeInsets.only(right: 8), child: p)]),
+        if (shown.isPartial) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Estimate: some ingredients have no nutrition data.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Share of a recipe's ingredients already in stock.
+class StockMatchBar extends StatelessWidget {
+  const StockMatchBar({super.key, required this.pct, this.label = 'In stock'});
+
+  final int pct;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final value = pct.clamp(0, 100);
+    final color = value >= 80
+        ? AppColors.green
+        : value >= 40
+        ? AppColors.orange
+        : theme.colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '$value%',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: value / 100,
+            minHeight: 8,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One to five stars. Tap a star to set it; tap the current value to clear.
+class RatingStars extends StatelessWidget {
+  const RatingStars({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.size = 24,
+    this.allowClear = true,
+  });
+
+  final int? value;
+  final ValueChanged<int?> onChanged;
+  final double size;
+  final bool allowClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final stars = List.generate(5, (index) {
+      final filled = (value ?? 0) > index;
+      return Semantics(
+        button: true,
+        label: '${index + 1} star${index == 0 ? '' : 's'}',
+        child: IconButton(
+          padding: EdgeInsets.zero,
+          constraints: BoxConstraints.tightFor(width: size + 12, height: size + 12),
+          tooltip: '${index + 1} star${index == 0 ? '' : 's'}',
+          onPressed: () {
+            AppHaptics.tap();
+            final next = index + 1;
+            onChanged(allowClear && value == next ? null : next);
+          },
+          icon: Icon(
+            filled ? Icons.star_rounded : Icons.star_outline_rounded,
+            size: size,
+            color: filled ? AppColors.orange : scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    });
+    return Row(mainAxisSize: MainAxisSize.min, children: stars);
+  }
+}
+
+/// Switch between metric and US amounts.
+class SegmentedUnitToggle extends StatelessWidget {
+  const SegmentedUnitToggle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final UnitSystem value;
+  final ValueChanged<UnitSystem> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<UnitSystem>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: UnitSystem.metric, label: Text('Metric')),
+        ButtonSegment(value: UnitSystem.us, label: Text('US')),
+      ],
+      selected: {value},
+      onSelectionChanged: (selection) {
+        if (selection.isEmpty) return;
+        onChanged(selection.first);
+      },
     );
   }
 }

@@ -152,9 +152,11 @@ class PlanRepository {
         whereArgs: [recipe.id],
       );
       for (final i in recipe.ingredients) {
+        // SQLite has no bool type, so store the flag as 0 or 1.
         await txn.insert('recipe_ingredients', {
           'recipe_id': recipe.id,
           ...i.toMap(),
+          'optional': i.optional ? 1 : 0,
         });
       }
       await txn.delete(

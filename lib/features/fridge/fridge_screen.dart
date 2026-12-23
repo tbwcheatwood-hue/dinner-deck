@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../../ui/widgets.dart';
+import '../shop/barcode_scan_sheet.dart';
 
 class FridgeScreen extends StatefulWidget {
   const FridgeScreen({super.key});
@@ -26,9 +27,21 @@ class _FridgeScreenState extends State<FridgeScreen> {
           (lot) =>
               lot.expiresAt != null &&
               lot.remaining > 0 &&
-              daysBetween(DateTime.now(), lot.expiresAt!) <= 2,
+              daysBetween(DateTime.now(), lot.expiresAt!) <= 3,
         )
-        .toList();
+        .toList()
+      ..sort((a, b) => a.expiresAt!.compareTo(b.expiresAt!));
+    // One-tap staples. Only the ones this catalog knows are shown.
+    final staples = const [
+      'salt',
+      'black-pepper',
+      'olive-oil',
+      'eggs',
+      'butter',
+      'milk',
+      'garlic',
+      'yellow-onion',
+    ].map((id) => controller.ingredientById[id]).whereType<Ingredient>().toList();
 
     return Scaffold(
       body: SafeArea(
@@ -59,6 +72,12 @@ class _FridgeScreenState extends State<FridgeScreen> {
                     ),
                   ),
                   RoundAction(
+                    icon: Icons.qr_code_scanner_rounded,
+                    tooltip: 'Scan a barcode',
+                    onPressed: () => _scanBarcode(context),
+                  ),
+                  const SizedBox(width: 8),
+                  RoundAction(
                     icon: Icons.add_rounded,
                     tooltip: 'Add stock',
                     onPressed: () => _addStock(context),
@@ -74,6 +93,26 @@ class _FridgeScreenState extends State<FridgeScreen> {
                 selected: {_tab},
                 onSelectionChanged: (set) => setState(() => _tab = set.first),
               ),
+              if (staples.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const SectionHeading(
+                  title: 'Quick staples',
+                  subtitle: 'One tap adds one standard amount.',
+                  padding: EdgeInsets.only(bottom: 6),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final ingredient in staples)
+                      ActionChip(
+                        avatar: const Icon(Icons.add_rounded, size: 16),
+                        label: Text(ingredient.name),
+                        onPressed: () => _addStaple(context, ingredient),
+                      ),
+                  ],
+                ),
+              ],
               if (conflicts.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 for (final conflict in conflicts)
@@ -96,13 +135,39 @@ class _FridgeScreenState extends State<FridgeScreen> {
                       Expanded(
                         child: Text(
                           '${expiring.length} item${expiring.length == 1 ? '' : 's'} '
-                          'expire within 2 days. Use them first.',
+                          'expire within 3 days. Use them first.',
                           style: const TextStyle(
                             color: AppColors.orangeDeep,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ],
+              if (expiring.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SectionCard(
+                  title: 'Use soon',
+                  subtitle: 'Oldest first',
+                  child: Column(
+                    children: [
+                      for (final lot in expiring)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          leading: const Icon(Icons.schedule_rounded, size: 20),
+                          title: Text(lot.name),
+                          subtitle: Text(
+                            '${formatQuantity(lot.remaining, lot.unit)} left · '
+                            'use by ${DateFormat('d MMM').format(lot.expiresAt!)}',
+                          ),
+                          trailing: TextButton(
+                            onPressed: () => _consumeLot(context, lot),
+                            child: const Text('Use'),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -116,11 +181,38 @@ class _FridgeScreenState extends State<FridgeScreen> {
     );
   }
 
-  Future<void> _addStock(BuildContext context) async {
+  Future<void> _scanBarcode(BuildContext context) async {
     final controller = AppScope.read(context);
-    var ingredient = controller.ingredients.isEmpty
-        ? null
-        : controller.ingredients.first;
+    final ingredientId = await showBarcodeScanSheet(
+      context,
+      ingredients: controller.ingredients,
+    );
+    if (ingredientId == null || !context.mounted) return;
+    await _addStock(context, ingredientId: ingredientId);
+  }
+
+  Future<void> _addStaple(BuildContext context, Ingredient ingredient) async {
+    final controller = AppScope.read(context);
+    final days = ingredient.defaultShelfLifeDays;
+    await controller.addInventory(
+      ingredientId: ingredient.id,
+      quantity: 1,
+      unit: ingredient.canonicalUnit,
+      storage: ingredient.defaultStorage,
+      expiresAt: days == null ? null : DateTime.now().add(Duration(days: days)),
+    );
+    if (!context.mounted) return;
+    showToast(
+      context,
+      'Added 1 ${ingredient.canonicalUnit.symbol} of ${ingredient.name}.',
+    );
+  }
+
+  Future<void> _addStock(BuildContext context, {String? ingredientId}) async {
+    final controller = AppScope.read(context);
+    var ingredient =
+        controller.ingredientById[ingredientId] ??
+        (controller.ingredients.isEmpty ? null : controller.ingredients.first);
     final qty = TextEditingController(text: '1');
     var storage = 'pantry';
     DateTime? expires;
@@ -359,7 +451,7 @@ class _StockList extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: 'Use some',
-                    onPressed: () => _consume(context, lot),
+                    onPressed: () => _consumeLot(context, lot),
                     icon: const Icon(
                       Icons.remove_circle_outline_rounded,
                       size: 20,
@@ -378,36 +470,38 @@ class _StockList extends StatelessWidget {
     );
   }
 
-  Future<void> _consume(BuildContext context, InventoryLot lot) async {
-    final controller = AppScope.read(context);
-    final field = TextEditingController(text: formatNumber(lot.remaining));
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Use ${lot.name}'),
-        content: TextField(
-          controller: field,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: 'Amount (${lot.unit.symbol})'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final amount = double.tryParse(field.text.replaceAll(',', '.'));
-              if (amount == null || amount <= 0) return;
-              await controller.consumeInventory(lot.id, amount);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Use it'),
-          ),
-        ],
+}
+
+/// Ask for an amount and take it out of one stock lot.
+Future<void> _consumeLot(BuildContext context, InventoryLot lot) async {
+  final controller = AppScope.read(context);
+  final field = TextEditingController(text: formatNumber(lot.remaining));
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Use ${lot.name}'),
+      content: TextField(
+        controller: field,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: 'Amount (${lot.unit.symbol})'),
       ),
-    );
-    field.dispose();
-  }
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final amount = double.tryParse(field.text.replaceAll(',', '.'));
+            if (amount == null || amount <= 0) return;
+            await controller.consumeInventory(lot.id, amount);
+            if (ctx.mounted) Navigator.pop(ctx);
+          },
+          child: const Text('Use it'),
+        ),
+      ],
+    ),
+  );
+  field.dispose();
 }

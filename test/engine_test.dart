@@ -164,5 +164,44 @@ void main() {
       expect(ranked.any((r) => r.recipe.id == 'recipe-sunday-roast'), isFalse);
       expect(ranked, isNotEmpty);
     });
+
+    test('stock lowers the amount to buy on the shopping list', () {
+      final meals = [meal('m1', 'recipe-sunday-roast', 0)];
+      List<ShoppingLine> lines(List<InventoryLot> inventory, bool enabled) {
+        return PlannerEngine.buildShoppingLines(
+          plan: MealPlan(id: 'plan', weekStart: date, createdAt: date),
+          meals: meals,
+          recipes: recipes,
+          ingredients: ingredients,
+          existingItems: const [],
+          inventory: inventory,
+          inventoryEnabled: enabled,
+        );
+      }
+
+      final withoutStock = lines(const [], false);
+      final withStock = lines([
+        InventoryLot(
+          id: 'lot-chicken',
+          ingredientId: 'chicken-breast',
+          name: 'Chicken breast',
+          quantity: 100,
+          remaining: 100,
+          unit: QuantityUnit.gram,
+          enteredAt: date,
+          storage: 'fridge',
+        ),
+      ], true);
+
+      final plain = withoutStock.firstWhere(
+        (l) => l.ingredientId == 'chicken-breast',
+      );
+      final stocked = withStock.firstWhere(
+        (l) => l.ingredientId == 'chicken-breast',
+      );
+      expect(stocked.quantity, lessThan(plain.quantity));
+      expect(stocked.fromInventory, greaterThan(0));
+      expect(stocked.quantity, greaterThan(0));
+    });
   });
 }

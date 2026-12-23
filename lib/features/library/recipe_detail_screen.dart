@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../core/units.dart';
 import '../../data/models.dart';
+import '../../state/app_controller.dart';
 import '../../state/app_scope.dart';
 import '../../ui/widgets.dart';
+import 'cook_mode_screen.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   const RecipeDetailScreen({
@@ -21,6 +24,30 @@ class RecipeDetailScreen extends StatefulWidget {
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   int? _servings;
+  NutritionEstimate? _nutrition;
+  bool _nutritionRequested = false;
+  bool _loggingCook = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_nutritionRequested) return;
+    _nutritionRequested = true;
+    final controller = AppScope.of(context);
+    controller.loadNutrition(widget.recipeId).then((value) {
+      if (!mounted) return;
+      setState(() => _nutrition = value);
+    });
+  }
+
+  Future<void> _logCook(AppController controller, String title) async {
+    if (_loggingCook) return;
+    setState(() => _loggingCook = true);
+    await controller.logCook(widget.recipeId);
+    if (!mounted) return;
+    setState(() => _loggingCook = false);
+    showToast(context, 'Cook logged for $title.');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +75,11 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         .where((s) => s.id == recipe.sourceId)
         .firstOrNull;
     final favorite = controller.isFavorited(recipe.id);
+    final summary = controller.libraryResults
+        .where((s) => s.id == recipe.id)
+        .firstOrNull;
+    final unitSystem = controller.settings.units;
+    final nutrition = _nutrition;
 
     return Scaffold(
       body: SafeArea(
@@ -70,6 +102,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         : 'Save to favorites',
                     foreground: favorite ? AppColors.orange : null,
                     onPressed: () => controller.toggleFavorite(recipe.id),
+                  ),
+                  const SizedBox(width: 8),
+                  RoundAction(
+                    icon: Icons.local_dining_rounded,
+                    tooltip: 'Start cook mode',
+                    onPressed: () => _openCookMode(recipe.id, servings),
                   ),
                 ],
               ),
@@ -129,6 +167,91 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               ],
               const SizedBox(height: 16),
               Text(recipe.description, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 18),
+              SoftCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Nutrition and cost',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        Text(
+                          'per serving',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (nutrition == null)
+                      Text(
+                        'Estimating from the ingredient list.',
+                        style: theme.textTheme.bodySmall,
+                      )
+                    else
+                      NutritionBadges(nutrition: nutrition),
+                  ],
+                ),
+              ),
+              if (summary != null &&
+                  (summary.stockMatchPct > 0 ||
+                      controller.inventory.isNotEmpty)) ...[
+                const SizedBox(height: 12),
+                SoftCard(
+                  child: StockMatchBar(pct: summary.stockMatchPct),
+                ),
+              ],
+              const SizedBox(height: 12),
+              SoftCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Your rating',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                recipe.cookCount == 0
+                                    ? 'Not cooked yet.'
+                                    : 'Cooked ${recipe.cookCount} time${recipe.cookCount == 1 ? '' : 's'}.',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        RatingStars(
+                          value: recipe.rating,
+                          size: 22,
+                          onChanged: (value) =>
+                              controller.rateRecipe(recipe.id, value),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _loggingCook
+                            ? null
+                            : () => _logCook(controller, recipe.title),
+                        icon: const Icon(Icons.check_circle_outline_rounded),
+                        label: const Text('I cooked this'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (widget.plannable) ...[
                 const SizedBox(height: 18),
                 SoftCard(
@@ -181,10 +304,34 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   ),
                 ),
               ],
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.orange,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  onPressed: () => _openCookMode(recipe.id, servings),
+                  icon: const Icon(Icons.local_dining_rounded),
+                  label: const Text('Start cook mode'),
+                ),
+              ),
               const SizedBox(height: 22),
               SectionHeading(
                 title: 'Ingredients',
                 subtitle: '${recipe.ingredients.length} items',
+                action: SegmentedUnitToggle(
+                  value: unitSystem,
+                  onChanged: (value) {
+                    controller.updateSettings(
+                      controller.settings.copyWith(
+                        unitSystem: value == UnitSystem.us ? 'us' : 'metric',
+                      ),
+                    );
+                  },
+                ),
               ),
               const SizedBox(height: 10),
               SoftCard(
@@ -206,7 +353,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                             ),
                             const SizedBox(width: 12),
                             Text(
-                              formatQuantity(item.quantity * factor, item.unit),
+                              UnitConverter.formatForSystem(
+                                item.quantity * factor,
+                                item.unit,
+                                controller.ingredientById[item.ingredientId],
+                                unitSystem,
+                              ),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
@@ -267,7 +419,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         child: Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
-                            recipe.steps[i],
+                            UnitConverter.convertTemperatures(
+                              recipe.steps[i],
+                              unitSystem,
+                            ),
                             style: theme.textTheme.bodyMedium,
                           ),
                         ),
@@ -318,8 +473,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       ),
     );
   }
-}
 
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
+  void _openCookMode(String recipeId, int servings) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            CookModeScreen(recipeId: recipeId, servings: servings),
+      ),
+    );
+  }
 }

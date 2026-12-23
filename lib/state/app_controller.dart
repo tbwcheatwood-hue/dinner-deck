@@ -1244,10 +1244,13 @@ class AppController extends ChangeNotifier {
   Future<void> applyWeekTemplate(String templateId, DateTime targetWeek) async {
     final templates = await _repository.loadWeekTemplates();
     final template = templates.where((t) => t.id == templateId).firstOrNull;
-    if (template == null || plan == null) return;
+    if (template == null) return;
     final week = startOfWeek(targetWeek);
     final rows = template.payload['meals'];
     if (rows is! List) return;
+    // Apply to the target week, which may not be the open week.
+    await _loadWeek(week, notify: false);
+    if (plan == null) return;
     // Replace only future, uncompleted meals so past and cooked days stay.
     final today = dateOnly(now);
     for (final meal in meals.toList()) {

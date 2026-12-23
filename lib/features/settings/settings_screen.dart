@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/ai_service.dart';
+import '../../data/database.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../../ui/widgets.dart';
@@ -20,6 +21,17 @@ class SettingsScreen extends StatelessWidget {
     final controller = AppScope.of(context);
     final theme = Theme.of(context);
     final settings = controller.settings;
+    // Tag lists come from the catalog, so no option can be empty.
+    final diets = controller.recipes
+        .expand((recipe) => recipe.dietTags)
+        .toSet()
+        .toList()
+      ..sort();
+    final allergens = controller.recipes
+        .expand((recipe) => recipe.allergenTags)
+        .toSet()
+        .toList()
+      ..sort();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -111,6 +123,89 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             SectionHeading(
+              title: 'Units and food rules',
+              subtitle: 'These hide recipes in Discover, Library and AI picks.',
+            ),
+            const SizedBox(height: 8),
+            SoftCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Units')),
+                      SegmentedUnitToggle(
+                        value: settings.units,
+                        onChanged: (value) => controller.updateSettings(
+                          settings.copyWith(unitSystem: value.name),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (diets.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text('Hide these diets', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final diet in diets)
+                          FilterChip(
+                            label: Text(diet),
+                            selected: settings.excludedDiets.contains(diet),
+                            onSelected: (on) {
+                              final next = {...settings.excludedDiets};
+                              if (on) {
+                                next.add(diet);
+                              } else {
+                                next.remove(diet);
+                              }
+                              controller.updateSettings(
+                                settings.copyWith(excludedDiets: next),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (allergens.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Hide these allergens',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final allergen in allergens)
+                          FilterChip(
+                            label: Text(allergen),
+                            selected: settings.excludedAllergens.contains(
+                              allergen,
+                            ),
+                            onSelected: (on) {
+                              final next = {...settings.excludedAllergens};
+                              if (on) {
+                                next.add(allergen);
+                              } else {
+                                next.remove(allergen);
+                              }
+                              controller.updateSettings(
+                                settings.copyWith(excludedAllergens: next),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            SectionHeading(
               title: 'Local assistant',
               subtitle:
                   'Optional. Works with LM Studio or Ollama on your network.',
@@ -147,6 +242,24 @@ class SettingsScreen extends StatelessWidget {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const CreditsScreen()),
                     ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.library_books_outlined),
+                    title: const Text('Recipe catalog'),
+                    subtitle: Text(
+                      'Version ${controller.catalogVersion} · '
+                      '${controller.recipeCount} recipes in the local database',
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.manage_search_rounded),
+                    title: const Text('Rebuild search index'),
+                    subtitle: const Text(
+                      'Run this if search misses recipes it should find.',
+                    ),
+                    onTap: () => _rebuildIndex(context),
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -204,48 +317,63 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _restore(BuildContext context) async {
     final controller = AppScope.read(context);
-    final confirmed = await showDialog<bool>(
+    // Merge keeps local rows and adds the file. Replace clears first.
+    final mode = await showDialog<BackupImportMode>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Restore this backup?'),
+        title: const Text('Restore a backup'),
         content: const Text(
-          'Every current recipe, plan and prep session is replaced. This cannot be undone.',
+          'Merge adds rows from the file and keeps what you have. Replace '
+          'clears local data first, and cannot be undone.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, BackupImportMode.merge),
+            child: const Text('Merge'),
+          ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Restore'),
+            onPressed: () => Navigator.pop(ctx, BackupImportMode.replace),
+            child: const Text('Replace'),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (mode == null) return;
     try {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
       if (picked.isEmpty) return;
-      final bytes = await picked.first.readAsBytes();
-      final decoded = jsonDecode(utf8.decode(bytes));
+      final text = utf8.decode(await picked.first.readAsBytes());
+      final decoded = jsonDecode(text);
       if (decoded is! Map || decoded['tables'] is! Map) {
         throw const FormatException('This file is not a Dinner Deck backup.');
       }
-      await controller.repository.importBackup(
-        Map<String, dynamic>.from(decoded['tables'] as Map),
-      );
-      await controller.initialize();
+      await controller.restoreBackupJson(text, mode: mode);
       if (!context.mounted) return;
       showToast(
         context,
-        'Backup restored. ${controller.recipes.length} recipes loaded.',
+        'Backup restored (${mode.name}). ${controller.recipeCount} recipes loaded.',
       );
     } catch (error) {
       if (context.mounted) showToast(context, 'Restore failed: $error');
+    }
+  }
+
+  Future<void> _rebuildIndex(BuildContext context) async {
+    final controller = AppScope.read(context);
+    try {
+      final db = await controller.repository.db.database;
+      await AppDatabase.rebuildRecipeFts(db);
+      if (!context.mounted) return;
+      showToast(context, 'Search index rebuilt.');
+    } catch (error) {
+      if (context.mounted) showToast(context, 'Rebuild failed: $error');
     }
   }
 }

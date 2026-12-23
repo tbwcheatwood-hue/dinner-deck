@@ -2318,7 +2318,12 @@ class SeedData {
         'updated_at': (r.updatedAt ?? DateTime.now()).toIso8601String(),
       });
       for (final ri in r.ingredients) {
-        batch.insert('recipe_ingredients', {'recipe_id': r.id, ...ri.toMap()});
+        // SQLite has no bool type, so store the flag as 0 or 1.
+        batch.insert('recipe_ingredients', {
+          'recipe_id': r.id,
+          ...ri.toMap(),
+          'optional': ri.optional ? 1 : 0,
+        });
       }
       for (final rc in r.components) {
         batch.insert('recipe_components', {
