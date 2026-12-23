@@ -364,6 +364,7 @@ class ComponentDef {
     required this.storageGuidance,
     required this.safetySourceId,
     this.timerMinutes,
+    this.ingredients = const [],
   });
 
   final String id;
@@ -376,6 +377,11 @@ class ComponentDef {
   final String storageGuidance;
   final String safetySourceId;
   final int? timerMinutes;
+
+  /// What the component is made of, for 100 g or 100 ml of the finished
+  /// component. Nutrition and cost for a recipe that uses the component come
+  /// from this list.
+  final List<RecipeIngredient> ingredients;
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -390,7 +396,10 @@ class ComponentDef {
     'timer_minutes': timerMinutes,
   };
 
-  factory ComponentDef.fromMap(Map<String, dynamic> m) => ComponentDef(
+  factory ComponentDef.fromMap(
+    Map<String, dynamic> m, {
+    List<RecipeIngredient> ingredients = const [],
+  }) => ComponentDef(
     id: m['id'] as String,
     name: m['name'] as String,
     description: m['description'] as String? ?? '',
@@ -401,6 +410,7 @@ class ComponentDef {
     storageGuidance: m['storage_guidance'] as String? ?? '',
     safetySourceId: m['safety_source_id'] as String? ?? 'src-usda-leftovers',
     timerMinutes: m['timer_minutes'] as int?,
+    ingredients: ingredients,
   );
 }
 

@@ -49,7 +49,7 @@ void main() {
       path: p.join(dir.path, 'seed.db'),
     ).database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.first['user_version'], 4);
+    expect(version.first['user_version'], 5);
     final columns = await db.rawQuery('PRAGMA table_info(prep_tasks)');
     expect(columns.any((c) => c['name'] == 'timer_end'), isTrue);
     final shopping = await db.rawQuery('PRAGMA table_info(shopping_items)');

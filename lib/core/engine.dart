@@ -979,20 +979,51 @@ class PlannerEngine {
   // Nutrition and cost
   // -------------------------------------------------------------------------
 
+  /// Every ingredient a recipe eats, including the ingredients of the
+  /// cook-once components it uses. Component amounts are listed per 100 g or
+  /// 100 ml of the finished component, so they scale with the serving.
+  static List<RecipeIngredient> _allIngredients(
+    Recipe recipe,
+    Map<String, ComponentDef> componentById,
+  ) {
+    final out = [...recipe.ingredients];
+    final servings = recipe.baseServings > 0 ? recipe.baseServings : 1;
+    for (final use in recipe.components) {
+      final def = componentById[use.componentId];
+      if (def == null) continue;
+      final amount = convertQuantity(
+        use.quantityPerServing * servings,
+        use.unit,
+        def.unit,
+      );
+      if (amount == null || amount <= 0) continue;
+      final factor = amount / 100;
+      for (final ri in def.ingredients) {
+        out.add(ri.scaled(factor));
+      }
+    }
+    return out;
+  }
+
   /// Estimated nutrition for the whole recipe, from per-100 g ingredient
   /// data and reviewed unit conversions. Ingredients without data are left
   /// out, and [NutritionEstimate.isPartial] says so. No value is invented.
+  ///
+  /// When [componentById] holds a component's ingredient list, the recipe
+  /// counts those ingredients too, so a bowl is not just its dressing.
   static NutritionEstimate estimateRecipeNutrition(
     Recipe recipe,
-    Map<String, Ingredient> ingredientById,
-  ) {
+    Map<String, Ingredient> ingredientById, {
+    Map<String, ComponentDef> componentById = const {},
+  }) {
     var kcal = 0.0;
     var protein = 0.0;
     var carbs = 0.0;
     var fat = 0.0;
     var fiber = 0.0;
     var matched = 0;
-    for (final ri in recipe.ingredients) {
+    final ingredients = _allIngredients(recipe, componentById);
+    for (final ri in ingredients) {
       final ingredient = ingredientById[ri.ingredientId];
       if (ingredient == null || !ingredient.hasNutrition) continue;
       final grams = UnitConverter.gramsFor(ri, ingredient);
@@ -1012,7 +1043,7 @@ class PlannerEngine {
       fatG: fat,
       fiberG: fiber,
       servings: recipe.baseServings,
-      ingredientCount: recipe.ingredients.length,
+      ingredientCount: ingredients.length,
       matchedIngredientCount: matched,
     );
   }
@@ -1021,11 +1052,12 @@ class PlannerEngine {
   /// [Ingredient.estCostPerUnit]. Null when no ingredient has a price.
   static double? estimateRecipeCost(
     Recipe recipe,
-    Map<String, Ingredient> ingredientById,
-  ) {
+    Map<String, Ingredient> ingredientById, {
+    Map<String, ComponentDef> componentById = const {},
+  }) {
     var total = 0.0;
     var found = false;
-    for (final ri in recipe.ingredients) {
+    for (final ri in _allIngredients(recipe, componentById)) {
       final ingredient = ingredientById[ri.ingredientId];
       final costPerUnit = ingredient?.estCostPerUnit;
       if (ingredient == null || costPerUnit == null) continue;
@@ -1049,6 +1081,7 @@ class PlannerEngine {
     required List<ScheduledMeal> meals,
     required Map<String, Recipe> recipeById,
     required Map<String, Ingredient> ingredientById,
+    Map<String, ComponentDef> componentById = const {},
   }) {
     final cookServings = cookServingsFor(meals);
     var kcal = 0.0;
@@ -1068,7 +1101,11 @@ class PlannerEngine {
       }
       final recipe = recipeById[meal.recipeId];
       if (recipe == null) continue;
-      final base = estimateRecipeNutrition(recipe, ingredientById);
+      final base = estimateRecipeNutrition(
+        recipe,
+        ingredientById,
+        componentById: componentById,
+      );
       final servings = cookServings[meal.id] ?? meal.servings;
       final factor = recipe.baseServings <= 0
           ? 0.0
@@ -1078,7 +1115,14 @@ class PlannerEngine {
       carbs += base.carbsG * factor;
       fat += base.fatG * factor;
       fiber += base.fiberG * factor;
-      cost += (estimateRecipeCost(recipe, ingredientById) ?? 0) * factor;
+      cost +=
+          (estimateRecipeCost(
+                recipe,
+                ingredientById,
+                componentById: componentById,
+              ) ??
+              0) *
+          factor;
       servingsTotal += servings;
       ingredientCount += base.ingredientCount;
       matchedCount += base.matchedIngredientCount;

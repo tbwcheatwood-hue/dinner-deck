@@ -1175,6 +1175,7 @@ class AppController extends ChangeNotifier {
     final estimate = PlannerEngine.estimateRecipeNutrition(
       recipe,
       ingredientById,
+      componentById: componentById,
     );
     _nutritionCache[recipeId] = estimate;
     return estimate;
@@ -1188,6 +1189,7 @@ class AppController extends ChangeNotifier {
     final estimate = PlannerEngine.estimateRecipeNutrition(
       recipe,
       ingredientById,
+      componentById: componentById,
     );
     _nutritionCache[summary.id] = estimate;
     return estimate;
@@ -1197,6 +1199,7 @@ class AppController extends ChangeNotifier {
     meals: meals,
     recipeById: recipeById,
     ingredientById: ingredientById,
+    componentById: componentById,
   );
 
   double? get weekCost {

@@ -14,12 +14,15 @@ import json
 import os
 import sys
 
+from build_catalog import convert_factor
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "catalog_src")
 ING_PATH = os.path.join(SRC, "ingredients.json")
+COMP_PATH = os.path.join(SRC, "components.json")
 OUT_PATH = os.path.join(SRC, "recipes.json")
 
-VERSION = 1
+VERSION = 2
 
 # ---------------------------------------------------------------------------
 # Ingredient reference data: (id, label, grams per serving, tag)
@@ -243,8 +246,13 @@ GLUTEN_IDS = {"pasta", "orzo", "couscous", "bulgur", "farro", "bread", "pita", "
 
 
 class Builder:
-    def __init__(self, ingredients: dict[str, dict]):
+    def __init__(
+        self,
+        ingredients: dict[str, dict],
+        components: dict[str, dict] | None = None,
+    ):
         self.ingredients = ingredients
+        self.components = components or {}
         self.recipes: list[dict] = []
         self.titles: set[str] = set()
 
@@ -373,9 +381,47 @@ class Builder:
         has_dairy = False
         has_egg = False
         has_gluten = False
-        # Components carry their own meat, dairy and gluten into the recipe.
+        # A component is a cook-once dish. Its own ingredient list is listed
+        # per 100 g or 100 ml of the finished component, so a bowl, wrap or
+        # salad gets the nutrition, cost and diet flags of the food it holds.
+        per_serving = dict.fromkeys(
+            ("kcal", "protein", "carbs", "fat", "fiber", "cost"), 0.0
+        )
         for use in components or []:
-            content = COMPONENT_CONTENT.get(use[0], set())
+            content = set(COMPONENT_CONTENT.get(use[0], set()))
+            comp = self.components.get(use[0])
+            scale = use[1] / 100.0
+            for item in (comp or {}).get("ingredients", []):
+                iid = item["ingredient_id"]
+                ing = self.ingredients.get(iid)
+                if ing is None:
+                    raise SystemExit(f"component {use[0]}: unknown ingredient {iid}")
+                if iid in MEAT_PROTEINS:
+                    content.add("meat")
+                if iid in DAIRY:
+                    content.add("dairy")
+                if iid == "eggs":
+                    content.add("egg")
+                if iid in GLUTEN_IDS or "gluten" in ing.get("allergen_tags", []):
+                    content.add("gluten")
+                allergens.update(ing.get("allergen_tags", []))
+                qty = item["quantity"] * scale
+                canonical = ing["canonical_unit"]
+                if item["unit"] == canonical and canonical in ("gram", "milliliter"):
+                    hundreds = qty / 100.0
+                    for key, field in (
+                        ("kcal", "kcal_per_100g"),
+                        ("protein", "protein_g_per_100g"),
+                        ("carbs", "carbs_g_per_100g"),
+                        ("fat", "fat_g_per_100g"),
+                        ("fiber", "fiber_g_per_100g"),
+                    ):
+                        per_serving[key] += (ing.get(field) or 0.0) * hundreds
+                price = ing.get("est_cost_per_unit")
+                if price is not None:
+                    price_factor = convert_factor(ing, item["unit"])
+                    if price_factor:
+                        per_serving["cost"] += price * qty * price_factor
             if "meat" in content:
                 has_meat = True
             if "dairy" in content:
@@ -412,9 +458,15 @@ class Builder:
                     ("fiber", "fiber_g_per_100g"),
                 ):
                     totals[key] += (ing.get(field) or 0.0) * factor
-            if ing.get("est_cost_per_unit") is not None:
-                cost += ing["est_cost_per_unit"] * qty
+            price = ing.get("est_cost_per_unit")
+            if price is not None:
+                # Price is per canonical unit, so convert before multiplying.
+                price_factor = convert_factor(ing, unit)
+                if price_factor:
+                    cost += price * qty * price_factor
         per = {k: v / servings for k, v in totals.items()}
+        for key in per:
+            per[key] += per_serving[key]
         diet = []
         if not has_meat and not has_dairy and not has_egg:
             diet.append("vegan")
@@ -434,7 +486,7 @@ class Builder:
             per["carbs"],
             per["fat"],
             per["fiber"],
-            cost / servings,
+            cost / servings + per_serving["cost"],
         )
 
 
@@ -1516,8 +1568,9 @@ FAMILIES = [
 
 def main() -> int:
     ings = json.load(open(ING_PATH))
+    comps = json.load(open(COMP_PATH))
     by_id = {i["id"]: i for i in ings}
-    b = Builder(by_id)
+    b = Builder(by_id, {c["id"]: c for c in comps})
     for index, family in enumerate(FAMILIES):
         family(b, index * FAMILY_COUNT)
 

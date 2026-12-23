@@ -17,7 +17,29 @@
   ],
   "storage_guidance": "Fridge 3 days. Freeze up to 2 months.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "chicken-breast",
+    "quantity": 105,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 4,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "dried-oregano",
+    "quantity": 0.5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-roasted-veg",
@@ -36,7 +58,29 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "carrot",
+    "quantity": 55,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "zucchini",
+    "quantity": 45,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 4,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-herbed-grains",
@@ -54,7 +98,29 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "quinoa",
+    "quantity": 40,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "vegetable-broth",
+    "quantity": 75,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 3,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "parsley",
+    "quantity": 2,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-tahini-lemon",
@@ -71,7 +137,29 @@
   ],
   "storage_guidance": "Fridge 5 days. Stir before use.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "tahini",
+    "quantity": 65,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 10,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "cumin",
+    "quantity": 0.5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-pickled-onion",
@@ -88,7 +176,24 @@
   ],
   "storage_guidance": "Fridge 2 weeks.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "red-onion",
+    "quantity": 90,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "sugar",
+    "quantity": 5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 1,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-pulled-pork",
@@ -108,7 +213,29 @@
   ],
   "storage_guidance": "Fridge 4 days. Freeze up to 3 months.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "pork-shoulder",
+    "quantity": 110,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "paprika",
+    "quantity": 0.5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "cumin",
+    "quantity": 0.5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-spiced-beef",
@@ -126,7 +253,34 @@
   ],
   "storage_guidance": "Fridge 3 days. Freeze up to 2 months.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "beef-mince",
+    "quantity": 100,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "yellow-onion",
+    "quantity": 15,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.7,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "cumin",
+    "quantity": 0.5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "paprika",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-turkey-meatballs",
@@ -145,7 +299,29 @@
   ],
   "storage_guidance": "Fridge 3 days. Freeze up to 2 months.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "turkey-mince",
+    "quantity": 88,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "breadcrumbs",
+    "quantity": 8,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.7,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "parsley",
+    "quantity": 2,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-marinara",
@@ -163,7 +339,29 @@
   ],
   "storage_guidance": "Fridge 5 days. Freeze up to 3 months.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "canned-tomatoes",
+    "quantity": 85,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 4,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 1.0,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "basil",
+    "quantity": 2,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-pesto",
@@ -180,7 +378,34 @@
   ],
   "storage_guidance": "Fridge 1 week. Cover with oil.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "basil",
+    "quantity": 40,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "parmesan",
+    "quantity": 15,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 30,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.7,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "peanuts",
+    "quantity": 8,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-chimichurri",
@@ -197,7 +422,29 @@
   ],
   "storage_guidance": "Fridge 1 week.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "parsley",
+    "quantity": 25,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 60,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 1.0,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "dried-oregano",
+    "quantity": 2,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-crispy-tofu",
@@ -216,7 +463,24 @@
   ],
   "storage_guidance": "Fridge 3 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "tofu",
+    "quantity": 110,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "cornstarch",
+    "quantity": 6,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "vegetable-oil",
+    "quantity": 5,
+    "unit": "milliliter"
+   }
+  ]
  },
  {
   "id": "component-roasted-roots",
@@ -235,7 +499,29 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "carrot",
+    "quantity": 35,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "potato",
+    "quantity": 35,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "sweet-potato",
+    "quantity": 28,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 4,
+    "unit": "milliliter"
+   }
+  ]
  },
  {
   "id": "component-med-veg",
@@ -254,7 +540,34 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "eggplant",
+    "quantity": 40,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "bell-pepper",
+    "quantity": 30,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "zucchini",
+    "quantity": 30,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 4,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "dried-oregano",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-farro",
@@ -271,7 +584,24 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "farro",
+    "quantity": 45,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 3,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-brown-rice",
@@ -288,7 +618,19 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "brown-rice",
+    "quantity": 45,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-coconut-curry",
@@ -305,7 +647,34 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "coconut-milk",
+    "quantity": 70,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "yellow-onion",
+    "quantity": 10,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 1.0,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "ginger",
+    "quantity": 3,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "curry-powder",
+    "quantity": 2,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-lentil-bolognese",
@@ -322,7 +691,39 @@
   ],
   "storage_guidance": "Fridge 5 days. Freeze up to 3 months.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "lentils",
+    "quantity": 25,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "canned-tomatoes",
+    "quantity": 50,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "carrot",
+    "quantity": 8,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "celery",
+    "quantity": 8,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "yellow-onion",
+    "quantity": 8,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "vegetable-broth",
+    "quantity": 25,
+    "unit": "milliliter"
+   }
+  ]
  },
  {
   "id": "component-slow-beans",
@@ -339,7 +740,29 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "canned-beans",
+    "quantity": 110,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 1.0,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "yellow-onion",
+    "quantity": 8,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 3,
+    "unit": "milliliter"
+   }
+  ]
  },
  {
   "id": "component-hummus",
@@ -356,7 +779,34 @@
   ],
   "storage_guidance": "Fridge 5 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "canned-chickpeas",
+    "quantity": 70,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "tahini",
+    "quantity": 20,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 8,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.7,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "cumin",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-tzatziki",
@@ -373,7 +823,29 @@
   ],
   "storage_guidance": "Fridge 3 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "greek-yogurt",
+    "quantity": 80,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "cucumber",
+    "quantity": 20,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.5,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 2,
+    "unit": "milliliter"
+   }
+  ]
  },
  {
   "id": "component-salsa-verde",
@@ -389,7 +861,29 @@
   ],
   "storage_guidance": "Fridge 5 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "parsley",
+    "quantity": 20,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "cilantro",
+    "quantity": 20,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 50,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.7,
+    "unit": "clove"
+   }
+  ]
  },
  {
   "id": "component-pickled-cabbage",
@@ -406,7 +900,24 @@
   ],
   "storage_guidance": "Fridge 2 weeks.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "red-cabbage",
+    "quantity": 90,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "sugar",
+    "quantity": 5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "salt",
+    "quantity": 1,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-charred-broccoli",
@@ -425,7 +936,24 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "broccoli",
+    "quantity": 95,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 4,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.7,
+    "unit": "clove"
+   }
+  ]
  },
  {
   "id": "component-baked-salmon",
@@ -444,7 +972,24 @@
   ],
   "storage_guidance": "Fridge 2 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "salmon",
+    "quantity": 105,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 3,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "dill",
+    "quantity": 1,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-roast-veg-couscous",
@@ -461,7 +1006,29 @@
   ],
   "storage_guidance": "Fridge 3 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "couscous",
+    "quantity": 40,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "vegetable-broth",
+    "quantity": 60,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 3,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "parsley",
+    "quantity": 2,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-braised-lamb",
@@ -480,7 +1047,34 @@
   ],
   "storage_guidance": "Fridge 4 days. Freeze up to 3 months.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "lamb-mince",
+    "quantity": 95,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "canned-tomatoes",
+    "quantity": 20,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "yellow-onion",
+    "quantity": 8,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 0.7,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "cumin",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-shredded-chicken",
@@ -497,7 +1091,19 @@
   ],
   "storage_guidance": "Fridge 3 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "chicken-breast",
+    "quantity": 110,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "vegetable-broth",
+    "quantity": 10,
+    "unit": "milliliter"
+   }
+  ]
  },
  {
   "id": "component-roasted-sweet-potato",
@@ -516,7 +1122,24 @@
   ],
   "storage_guidance": "Fridge 4 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "sweet-potato",
+    "quantity": 100,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "olive-oil",
+    "quantity": 4,
+    "unit": "milliliter"
+   },
+   {
+    "ingredient_id": "paprika",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  },
  {
   "id": "component-mushroom-mix",
@@ -533,6 +1156,28 @@
   ],
   "storage_guidance": "Fridge 3 days.",
   "safety_source_id": "src-usda-leftovers",
-  "timer_minutes": 0
+  "timer_minutes": 0,
+  "ingredients": [
+   {
+    "ingredient_id": "mushrooms",
+    "quantity": 90,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "garlic",
+    "quantity": 1.0,
+    "unit": "clove"
+   },
+   {
+    "ingredient_id": "butter",
+    "quantity": 5,
+    "unit": "gram"
+   },
+   {
+    "ingredient_id": "thyme",
+    "quantity": 0.5,
+    "unit": "gram"
+   }
+  ]
  }
 ]

@@ -123,6 +123,29 @@ def validate(ingredients, components, sources, recipes) -> None:
             fail(f"component {comp['id']}: no steps")
         if comp.get("safety_source_id") not in source_ids:
             fail(f"component {comp['id']}: unknown safety source")
+        # A component lists what it is made of, per 100 g or 100 ml finished.
+        # Nutrition and cost for any recipe that uses it come from this list.
+        if not comp.get("ingredients"):
+            fail(f"component {comp['id']}: no ingredients")
+        seen_comp_ing: set[str] = set()
+        for item in comp.get("ingredients", []):
+            iid = item.get("ingredient_id")
+            ing = ing_by_id.get(iid)
+            if ing is None:
+                fail(f"component {comp['id']}: unknown ingredient {iid!r}")
+                continue
+            if iid in seen_comp_ing:
+                fail(f"component {comp['id']}: repeated ingredient {iid}")
+            seen_comp_ing.add(iid)
+            unit = item.get("unit")
+            if unit not in REQUIRED_INGREDIENT_UNITS:
+                fail(f"component {comp['id']}: bad unit {unit!r} for {iid}")
+                continue
+            if not convert_factor(ing, unit):
+                fail(f"component {comp['id']}: no conversion for {iid} in {unit}")
+            qty = item.get("quantity")
+            if not isinstance(qty, (int, float)) or qty <= 0:
+                fail(f"component {comp['id']}: bad quantity for {iid} ({qty!r})")
 
     titles = set()
     component_linked = 0
@@ -264,6 +287,11 @@ CREATE TABLE components (
   storage_guidance TEXT NOT NULL DEFAULT '', safety_source_id TEXT NOT NULL DEFAULT '',
   timer_minutes INTEGER
 );
+CREATE TABLE component_ingredients (
+  component_id TEXT NOT NULL, ingredient_id TEXT NOT NULL,
+  quantity REAL NOT NULL, unit TEXT NOT NULL,
+  PRIMARY KEY (component_id, ingredient_id)
+);
 CREATE TABLE recipes (
   id TEXT PRIMARY KEY, title TEXT NOT NULL, subtitle TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '', cuisine TEXT NOT NULL DEFAULT '',
@@ -351,6 +379,11 @@ def build(ingredients, components, sources, recipes) -> int:
                 c.get("timer_minutes"),
             ),
         )
+        for item in c.get("ingredients", []):
+            con.execute(
+                "INSERT INTO component_ingredients VALUES (?,?,?,?)",
+                (c["id"], item["ingredient_id"], item["quantity"], item["unit"]),
+            )
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     for r in recipes:
         con.execute(
@@ -409,7 +442,7 @@ def build(ingredients, components, sources, recipes) -> int:
     )
 
     meta = {
-        "catalog_version": "1",
+        "catalog_version": "2",
         "recipe_count": str(len(recipes)),
         "ingredient_count": str(len(ingredients)),
         "component_count": str(len(components)),
@@ -464,7 +497,18 @@ def verify(ingredients, components, recipes) -> int:
     ).fetchone()[0]
     if linked / len(recipes) < MIN_COMPONENT_SHARE:
         fail(f"only {linked} recipes link a component")
-    for table in ("recipes", "ingredients", "components", "recipe_ingredients", "recipe_components"):
+    comp_ing = con.execute("SELECT COUNT(*) FROM component_ingredients").fetchone()[0]
+    expected = sum(len(c.get("ingredients", [])) for c in components)
+    if comp_ing != expected:
+        fail(f"component_ingredients has {comp_ing} rows, sources have {expected}")
+    empty = con.execute(
+        "SELECT COUNT(*) FROM components c WHERE NOT EXISTS "
+        "(SELECT 1 FROM component_ingredients ci WHERE ci.component_id = c.id)"
+    ).fetchone()[0]
+    if empty:
+        fail(f"{empty} components have no ingredient rows")
+    for table in ("recipes", "ingredients", "components", "component_ingredients",
+                  "recipe_ingredients", "recipe_components"):
         con.execute(f"PRAGMA quick_check")
     print(f"fingerprint {fingerprint(recipes, ingredients, components)[:16]}")
     con.close()

@@ -198,6 +198,19 @@ class CatalogLoader {
       );
       await _upsertTable(txn, table: 'components', columns: componentColumns);
 
+      // A component's ingredient list is owned by the catalog, so it is
+      // replaced for catalog components. User data is not touched.
+      await txn.execute(
+        'DELETE FROM main.component_ingredients WHERE component_id IN '
+        '(SELECT id FROM catalog.components)',
+      );
+      await txn.execute(
+        'INSERT OR IGNORE INTO main.component_ingredients '
+        '(component_id, ingredient_id, quantity, unit) '
+        'SELECT component_id, ingredient_id, quantity, unit '
+        'FROM catalog.component_ingredients',
+      );
+
       // Catalog recipes are refreshed. A user-created recipe with the same id
       // keeps its text and children.
       await _upsertTable(

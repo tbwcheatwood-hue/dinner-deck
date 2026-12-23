@@ -10,7 +10,7 @@ class AppDatabase {
     : _factory = factory ?? databaseFactory,
       _path = path;
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -46,11 +46,13 @@ class AppDatabase {
           await _migrateToV2(db);
           await _migrateToV3(db);
           await _migrateToV4(db);
+          await _migrateToV5(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _migrateToV2(db);
           if (oldVersion < 3) await _migrateToV3(db);
           if (oldVersion < 4) await _migrateToV4(db);
+          if (oldVersion < 5) await _migrateToV5(db);
         },
       ),
     );
@@ -119,6 +121,17 @@ class AppDatabase {
         storage_guidance TEXT NOT NULL DEFAULT '',
         safety_source_id TEXT NOT NULL DEFAULT '',
         timer_minutes INTEGER
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE component_ingredients (
+        component_id TEXT NOT NULL,
+        ingredient_id TEXT NOT NULL,
+        quantity REAL NOT NULL,
+        unit TEXT NOT NULL,
+        PRIMARY KEY (component_id, ingredient_id),
+        FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE CASCADE,
+        FOREIGN KEY (ingredient_id) REFERENCES ingredients(id)
       )
     ''');
     await db.execute('''
@@ -488,6 +501,23 @@ class AppDatabase {
       END
     ''');
     await rebuildRecipeFts(db);
+  }
+
+  /// Version 5 records what each cook-once component is made of, so a recipe
+  /// that takes its protein or starch from a component counts those
+  /// ingredients in its nutrition and cost. Additive only.
+  Future<void> _migrateToV5(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS component_ingredients (
+        component_id TEXT NOT NULL,
+        ingredient_id TEXT NOT NULL,
+        quantity REAL NOT NULL,
+        unit TEXT NOT NULL,
+        PRIMARY KEY (component_id, ingredient_id),
+        FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE CASCADE,
+        FOREIGN KEY (ingredient_id) REFERENCES ingredients(id)
+      )
+    ''');
   }
 
   /// Rewrite the full-text index, including ingredient names and aliases.

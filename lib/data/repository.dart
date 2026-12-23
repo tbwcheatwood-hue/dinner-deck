@@ -37,8 +37,23 @@ class PlanRepository {
   }
 
   Future<List<ComponentDef>> loadComponents() async {
-    final rows = await (await _d).query('components', orderBy: 'name');
-    return rows.map(ComponentDef.fromMap).toList();
+    final database = await _d;
+    final rows = await database.query('components', orderBy: 'name');
+    final ingredientRows = await database.query('component_ingredients');
+    final byComponent = <String, List<RecipeIngredient>>{};
+    for (final row in ingredientRows) {
+      byComponent
+          .putIfAbsent(row['component_id'] as String, () => [])
+          .add(RecipeIngredient.fromMap(row));
+    }
+    return rows
+        .map(
+          (row) => ComponentDef.fromMap(
+            row,
+            ingredients: byComponent[row['id'] as String] ?? const [],
+          ),
+        )
+        .toList();
   }
 
   Future<List<SourceRecord>> loadSources() async {
